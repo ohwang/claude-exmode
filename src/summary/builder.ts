@@ -73,7 +73,11 @@ export function buildSummary(input: BuildSummaryInput): string {
   // Diff summary
   if (winDiff.filesChanged > 0) {
     lines.push("### Diff Summary (Adopted)");
-    lines.push(`${winDiff.filesChanged} files changed, +${winDiff.insertions} insertions, -${winDiff.deletions} deletions`);
+    let diffLine = `${winDiff.filesChanged} files changed, +${winDiff.insertions} insertions, -${winDiff.deletions} deletions`;
+    if (winDiff.untrackedFiles.length > 0) {
+      diffLine += ` (${winDiff.untrackedFiles.length} new untracked files copied)`;
+    }
+    lines.push(diffLine);
     if (winDiff.changedFiles.length > 0) {
       lines.push(`Key files: ${winDiff.changedFiles.slice(0, 10).join(", ")}`);
     }

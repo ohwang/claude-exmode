@@ -7,12 +7,15 @@ export interface DiffStats {
   deletions: number;
   diffStat: string;
   changedFiles: string[];
+  /** Untracked files in the worktree (not committed). */
+  untrackedFiles: string[];
 }
 
 /**
  * Collects diff stats between HEAD and a worktree branch.
+ * If worktreePath is provided, also lists untracked files in the worktree.
  */
-export function collectDiff(projectDir: string, branch: string): DiffStats {
+export function collectDiff(projectDir: string, branch: string, worktreePath?: string): DiffStats {
   log.info(`collectDiff: comparing HEAD...${branch}`);
 
   let diffStat = "";
@@ -53,14 +56,30 @@ export function collectDiff(projectDir: string, branch: string): DiffStats {
     }
   } catch {}
 
+  // List untracked files in the worktree
+  let untrackedFiles: string[] = [];
+  if (worktreePath) {
+    try {
+      const raw = execFileSync(
+        "git",
+        ["-C", worktreePath, "ls-files", "--others", "--exclude-standard"],
+        { encoding: "utf-8" },
+      ).trim();
+      untrackedFiles = raw ? raw.split("\n") : [];
+    } catch {
+      log.warn(`collectDiff: failed to list untracked files in ${worktreePath}`);
+    }
+  }
+
   const result: DiffStats = {
-    filesChanged: changedFiles.length,
+    filesChanged: changedFiles.length + untrackedFiles.length,
     insertions,
     deletions,
     diffStat,
-    changedFiles,
+    changedFiles: [...changedFiles, ...untrackedFiles],
+    untrackedFiles,
   };
 
-  log.info(`collectDiff: ${branch} — ${result.filesChanged} files, +${result.insertions}/-${result.deletions}`);
+  log.info(`collectDiff: ${branch} — ${result.filesChanged} files (+${untrackedFiles.length} untracked), +${result.insertions}/-${result.deletions}`);
   return result;
 }
