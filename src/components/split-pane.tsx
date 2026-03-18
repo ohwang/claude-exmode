@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Text } from "ink";
+import { Box, Text, useStdout } from "ink";
 
 interface SplitPaneProps {
   left: React.ReactNode;
@@ -18,37 +18,45 @@ export function SplitPane({
   leftBorderColor = "blue",
   rightBorderColor = "green",
 }: SplitPaneProps) {
+  const { stdout } = useStdout();
+  const width = stdout?.columns ?? 120;
+  const paneWidth = Math.floor((width - 1) / 2);
+
   return (
-    <Box flexDirection="row" gap={2} flexGrow={1}>
-      <Box
-        flexDirection="column"
-        borderStyle="round"
-        borderColor={leftBorderColor}
-        paddingX={1}
-        flexGrow={1}
-        flexBasis={0}
-      >
+    <Box flexDirection="row" gap={1} flexGrow={1} width={width}>
+      <Box flexDirection="column" width={paneWidth}>
         {leftTitle && (
           <Text bold color={leftBorderColor}>
             {leftTitle}
           </Text>
         )}
-        {left}
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          borderColor={leftBorderColor}
+          paddingX={1}
+          flexGrow={1}
+          overflow="hidden"
+        >
+          {left}
+        </Box>
       </Box>
-      <Box
-        flexDirection="column"
-        borderStyle="round"
-        borderColor={rightBorderColor}
-        paddingX={1}
-        flexGrow={1}
-        flexBasis={0}
-      >
+      <Box flexDirection="column" width={paneWidth}>
         {rightTitle && (
           <Text bold color={rightBorderColor}>
             {rightTitle}
           </Text>
         )}
-        {right}
+        <Box
+          flexDirection="column"
+          borderStyle="round"
+          borderColor={rightBorderColor}
+          paddingX={1}
+          flexGrow={1}
+          overflow="hidden"
+        >
+          {right}
+        </Box>
       </Box>
     </Box>
   );

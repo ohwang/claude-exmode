@@ -5,7 +5,8 @@ export type Phase = "review" | "executing" | "comparing" | "adopting";
 
 const hints: Record<Phase, Array<{ key: string; label: string }>> = {
   review: [
-    { key: "e", label: "Edit prompts" },
+    { key: "e", label: "Edit A" },
+    { key: "E", label: "Edit B" },
     { key: "Enter", label: "Execute" },
     { key: "Esc", label: "Abort" },
   ],
@@ -15,6 +16,8 @@ const hints: Record<Phase, Array<{ key: string; label: string }>> = {
   comparing: [
     { key: "a", label: "Pick A" },
     { key: "b", label: "Pick B" },
+    { key: "j/k", label: "Scroll" },
+    { key: "h/l", label: "Focus pane" },
     { key: "Esc", label: "Abort" },
   ],
   adopting: [],
