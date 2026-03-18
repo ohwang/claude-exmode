@@ -1,0 +1,84 @@
+/**
+ * CLI entrypoint for testing the TUI without Claude Code.
+ *
+ * Usage:
+ *   node dist/cli.mjs edit [file]        — Test single-file neovim editing
+ *   node dist/cli.mjs review             — Test two-prompt review UI with dummy prompts
+ *   node dist/cli.mjs review --prompts "prompt A" "prompt B"
+ */
+
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { runApp, runEditor } from "./app.js";
+import type { MarkerFile } from "./marker/protocol.js";
+import { log } from "./util/logger.js";
+
+process.on("uncaughtException", (err) => {
+  log.error(`UNCAUGHT: ${err.stack ?? err.message}`);
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  log.error(`UNHANDLED REJECTION: ${reason}`);
+  process.exit(1);
+});
+
+const args = process.argv.slice(2);
+const command = args[0];
+
+if (!command || command === "--help" || command === "-h") {
+  console.log(`claude-exmode CLI (testing)
+
+Usage:
+  cli edit [file]                          Open embedded neovim editor
+  cli review                               Two-prompt review with dummy prompts
+  cli review --prompts "A prompt" "B prompt"  Custom prompts
+`);
+  process.exit(0);
+}
+
+if (command === "edit") {
+  const file = args[1] || join(tmpdir(), "claude-exmode-test.md");
+  if (!args[1]) {
+    writeFileSync(file, "# Test prompt\n\nEdit this file to test the embedded neovim editor.\n", "utf-8");
+  }
+  log.info(`CLI: edit mode — file=${file}`);
+  await runEditor(file);
+  console.log(`File saved at: ${file}`);
+  process.exit(0);
+}
+
+if (command === "review") {
+  let promptA = "Refactor the auth module to use a middleware pattern with Express-style next() chaining.";
+  let promptB = "Rewrite the auth module from scratch using decorators and a class-based approach.";
+
+  const promptsIdx = args.indexOf("--prompts");
+  if (promptsIdx !== -1) {
+    promptA = args[promptsIdx + 1] || promptA;
+    promptB = args[promptsIdx + 2] || promptB;
+  }
+
+  const marker: MarkerFile = {
+    version: 1,
+    created_at: new Date().toISOString(),
+    parent_session_id: "test-session-00000000",
+    project_dir: process.cwd(),
+    current_branch: "main",
+    has_uncommitted: false,
+    prompts: { a: promptA, b: promptB },
+  };
+
+  log.info(`CLI: review mode — promptA="${promptA.slice(0, 60)}...", promptB="${promptB.slice(0, 60)}..."`);
+  const summary = await runApp(marker);
+
+  if (summary) {
+    console.log("\n--- Summary ---");
+    console.log(summary);
+  } else {
+    console.log("\n(aborted)");
+  }
+  process.exit(0);
+}
+
+console.error(`Unknown command: ${command}`);
+process.exit(1);

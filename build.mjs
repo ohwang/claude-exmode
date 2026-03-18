@@ -17,32 +17,45 @@ const stubDevtools = {
   },
 };
 
-const buildOptions = {
-  entryPoints: ["src/index.tsx"],
+const createRequireShim = [
+  'import { createRequire as __createRequire } from "node:module";',
+  "const require = __createRequire(import.meta.url);",
+].join("\n");
+
+const shared = {
   bundle: true,
   platform: "node",
   target: "node20",
   format: "esm",
-  outfile: "dist/claude-exmode.mjs",
-  external: [],
+  external: ["react", "ink", "fullscreen-ink"],
   plugins: [stubDevtools],
-  banner: {
-    js: [
-      "#!/usr/bin/env node",
-      'import { createRequire as __createRequire } from "node:module";',
-      "const require = __createRequire(import.meta.url);",
-    ].join("\n"),
-  },
   sourcemap: true,
   logLevel: "info",
 };
 
+const entrypoints = [
+  {
+    entryPoints: ["src/index.tsx"],
+    outfile: "dist/claude-exmode.mjs",
+    banner: { js: `#!/usr/bin/env node\n${createRequireShim}` },
+  },
+  {
+    entryPoints: ["src/cli.tsx"],
+    outfile: "dist/cli.mjs",
+    banner: { js: createRequireShim },
+  },
+];
+
 if (watch) {
-  const ctx = await esbuild.context(buildOptions);
-  await ctx.watch();
+  for (const entry of entrypoints) {
+    const ctx = await esbuild.context({ ...shared, ...entry });
+    await ctx.watch();
+  }
   console.log("Watching for changes...");
 } else {
-  await esbuild.build(buildOptions);
-  await chmod("dist/claude-exmode.mjs", 0o755);
-  console.log("Build complete. dist/claude-exmode.mjs is executable.");
+  for (const entry of entrypoints) {
+    await esbuild.build({ ...shared, ...entry });
+    await chmod(entry.outfile, 0o755);
+  }
+  console.log("Build complete.");
 }

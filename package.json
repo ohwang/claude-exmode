@@ -6,12 +6,14 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "cli": "node dist/cli.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.77",
     "fullscreen-ink": "0.1.0",
     "ink": "6.8.0",
+    "neovim-ink": "file:../neovim-ink",
     "react": "19.2.4"
   },
   "devDependencies": {
