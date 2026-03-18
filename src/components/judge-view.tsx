@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Box, Text, useStdout } from "ink";
+import { Box, Text, useStdout, useInput } from "ink";
 import type { JudgeHandle } from "../agent/judge-session.js";
 import { extractDisplay, isResult } from "../agent/fork-session.js";
 import type { DisplayLine } from "../agent/fork-session.js";
@@ -22,12 +22,21 @@ interface JudgeViewProps {
 export function JudgeView({ handle, onComplete }: JudgeViewProps) {
   const { stdout } = useStdout();
   const rows = stdout?.rows ?? 40;
-  const viewportHeight = Math.max(rows - 6, 10);
+  // -3: title (1) + border top/bottom (2)
+  const viewportHeight = Math.max(rows - 3, 10);
 
   const [lines, setLines] = useState<DisplayLine[]>([]);
   const [status, setStatus] = useState<string>("Analyzing both approaches...");
+  const [pendingResult, setPendingResult] = useState<JudgeResult | null>(null);
   const textBufRef = useRef("");
   const outputBufRef = useRef("");
+
+  // Wait for Enter to dismiss after judge completes
+  useInput((input, key) => {
+    if (pendingResult && key.return) {
+      onComplete(pendingResult);
+    }
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +54,17 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
         style: "text" as const,
       }));
       setLines((prev) => [...prev, ...newLines].slice(-MAX_VISIBLE_LINES * 3));
+    }
+
+    function finalize(result: JudgeResult) {
+      if (result.recommendation) {
+        setStatus(`Recommends Approach ${result.recommendation} — press Enter to continue`);
+      } else if (result.error) {
+        setStatus(`Errored — press Enter to continue`);
+      } else {
+        setStatus("Analysis complete — press Enter to continue");
+      }
+      setPendingResult(result);
     }
 
     (async () => {
@@ -89,8 +109,7 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
           const output = outputBufRef.current.trim();
           const recommendation = extractRecommendation(output);
           log.info(`JudgeView: completed — recommendation=${recommendation}, output=${output.length} chars`);
-          setStatus(recommendation ? `Recommends Approach ${recommendation}` : "Analysis complete");
-          onComplete({
+          finalize({
             recommendation,
             reasoning: output,
             done: true,
@@ -105,8 +124,7 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
       if (!cancelled) {
         const output = outputBufRef.current.trim();
         const recommendation = extractRecommendation(output);
-        setStatus("Analysis complete");
-        onComplete({
+        finalize({
           recommendation,
           reasoning: output,
           done: true,
@@ -115,8 +133,7 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
       }
     })().catch((err) => {
       log.error(`JudgeView: ${err.stack ?? err.message ?? err}`);
-      setStatus("Judge errored");
-      onComplete({
+      finalize({
         recommendation: null,
         reasoning: "",
         done: true,
@@ -131,7 +148,7 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
 
   return (
     <Box flexDirection="column" flexGrow={1}>
-      <Box marginBottom={1}>
+      <Box>
         <Text bold color="magenta">AI Judge </Text>
         <Text dimColor>— {status}</Text>
       </Box>
@@ -139,12 +156,12 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
         flexDirection="column"
         borderStyle="round"
         borderColor="magenta"
-        paddingX={1}
         height={viewportHeight + 2}
         overflow="hidden"
+        flexGrow={1}
       >
         {visible.map((line, i) => (
-          <Text key={i} wrap="truncate" color={styleColor(line.style)} dimColor={line.style === "summary"}>
+          <Text key={i} color={styleColor(line.style)} dimColor={line.style === "summary"}>
             {line.style === "summary" ? `  ${line.text}` : line.text}
           </Text>
         ))}
@@ -155,7 +172,6 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
 
 /** Extract the judge's recommendation from output text. */
 function extractRecommendation(output: string): "A" | "B" | null {
-  // Look for explicit "RECOMMENDATION: A" or "RECOMMENDATION: B" pattern
   const match = output.match(/RECOMMENDATION:\s*([AB])\b/i);
   if (match) {
     return match[1].toUpperCase() as "A" | "B";
