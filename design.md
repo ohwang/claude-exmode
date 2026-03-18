@@ -110,7 +110,7 @@ claude-exmode/
 ```
 argv[1] = /tmp/claude-code-editor-XXXX.md   (temp file from Claude Code)
 
-1. Check for marker file at /tmp/claude-exmode-active.json
+1. Check for marker file at .claude-exmode-active.json (project root)
 2. If no marker or stale (>1 hour old):
      execSync(originalEditor, argv[1], { stdio: 'inherit' })   ← passthrough
 3. If marker exists and fresh:
@@ -420,7 +420,9 @@ User                  Claude Code           /exmode skill          claude-exmode
 
 ### Path
 
-`/tmp/claude-exmode-active.json`
+`.claude-exmode-active.json` (in the project root directory)
+
+Project-local rather than `/tmp/` so multiple projects can have independent experiments, and the marker is discoverable via the project's `CLAUDE_EXMODE_PROJECT_DIR`.
 
 ### Schema
 
@@ -449,7 +451,7 @@ interface MarkerFile {
 
 | Event | Actor | Action |
 |-------|-------|--------|
-| Created | `/exmode` skill (Claude writes via Bash) | JSON written to `/tmp/claude-exmode-active.json` |
+| Created | `/exmode` skill (Claude writes via Write tool) | JSON written to `.claude-exmode-active.json` in project root |
 | Read | `claude-exmode` on startup | Parse, validate version, check staleness |
 | Deleted | `claude-exmode` immediately after reading | Prevent double-invocation from repeated Ctrl+G |
 | Stale detection | `claude-exmode` on startup | If `created_at` > 1 hour ago, ignore and enter passthrough |

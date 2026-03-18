@@ -42,12 +42,12 @@
 
 ## Phase 4: Comparison & Adoption
 
-- [ ] Diff collection — `git diff --stat` and `--name-only` between branches (`src/git/diff.ts`)
-- [ ] Three-tier merge strategy — fast-forward → regular merge → abort on conflict (`src/git/merge.ts`)
-- [ ] `<Comparison>` phase — stats table + diff view, `a`/`b` to pick winner
-- [ ] `<Adoption>` phase — merge progress spinner, temp commit reset
-- [ ] Summary builder — structured markdown for parent session (`src/summary/builder.ts`)
-- [ ] Skill interpretation — Claude recognizes `## Fork-and-Compare Result` and acts on it
+- [x] Diff collection — `git diff --stat` and `--name-only` between branches (`src/git/diff.ts`)
+- [x] Three-tier merge strategy — fast-forward → regular merge → abort on conflict (`src/git/merge.ts`)
+- [x] `<Comparison>` phase — stats table + diff view, `a`/`b` to pick winner (`src/components/comparison.tsx`)
+- [x] `<Adoption>` phase — merge, temp commit reset, cleanup (`src/app.tsx`)
+- [x] Summary builder — structured markdown for parent session (`src/summary/builder.ts`)
+- [x] Skill interpretation — Claude recognizes `## Fork-and-Compare Result` and acts on it (already in SKILL.md)
 - [ ] Integration test — full end-to-end fork-compare-adopt cycle
 
 ## Phase 5: Polish
