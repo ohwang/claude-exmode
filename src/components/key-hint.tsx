@@ -16,12 +16,14 @@ const hints: Record<Phase, Array<{ key: string; label: string }>> = {
   comparing: [
     { key: "a", label: "Pick A" },
     { key: "b", label: "Pick B" },
-    { key: "J", label: "Ask AI Judge" },
+    { key: "J", label: "AI Judge" },
     { key: "j/k", label: "Scroll" },
-    { key: "h/l", label: "Focus pane" },
+    { key: "d/u", label: "Page" },
+    { key: "h/l", label: "Focus" },
     { key: "Esc", label: "Abort" },
   ],
   judging: [
+    { key: "Enter", label: "Back to comparison" },
     { key: "Ctrl+C", label: "Interrupt" },
   ],
   adopting: [],

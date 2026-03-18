@@ -24,7 +24,7 @@ export function SplitPane({
 
   return (
     <Box flexDirection="row" gap={1} flexGrow={1} width={width}>
-      <Box flexDirection="column" width={paneWidth}>
+      <Box flexDirection="column" width={paneWidth} flexGrow={1}>
         {leftTitle && (
           <Text bold color={leftBorderColor}>
             {leftTitle}
@@ -34,14 +34,13 @@ export function SplitPane({
           flexDirection="column"
           borderStyle="round"
           borderColor={leftBorderColor}
-          paddingX={1}
           flexGrow={1}
           overflow="hidden"
         >
           {left}
         </Box>
       </Box>
-      <Box flexDirection="column" width={paneWidth}>
+      <Box flexDirection="column" width={paneWidth} flexGrow={1}>
         {rightTitle && (
           <Text bold color={rightBorderColor}>
             {rightTitle}
@@ -51,7 +50,6 @@ export function SplitPane({
           flexDirection="column"
           borderStyle="round"
           borderColor={rightBorderColor}
-          paddingX={1}
           flexGrow={1}
           overflow="hidden"
         >

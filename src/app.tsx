@@ -17,6 +17,7 @@ import {
 } from "./git/worktree.js";
 import { collectDiff, type DiffStats } from "./git/diff.js";
 import { mergeWinner } from "./git/merge.js";
+import { copyUntrackedFiles } from "./git/copy-untracked.js";
 import { buildSummary } from "./summary/builder.js";
 import {
   launchForkedSession,
@@ -133,9 +134,6 @@ interface AppProps {
 
 function App({ marker, initialPrompts, onResult }: AppProps) {
   const { exit } = useApp();
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
-  const height = stdout?.rows ?? 40;
 
   const [phase, setPhase] = useState<Phase>("review");
   const [prompts, setPrompts] = useState(initialPrompts);
@@ -172,7 +170,6 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
         onResult({ type: "exit", summary: "" });
         exit();
       } else if (input === "e") {
-        // Signal to orchestrator: exit app, run zen editor for prompt A
         setExited(true);
         onResult({ type: "edit", which: "a", prompts });
         exit();
@@ -215,7 +212,6 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
       );
       worktreesRef.current = pair;
 
-      // Register cleanup for signal handlers (SIGINT/SIGTERM)
       deregisterCleanupRef.current = registerCleanup(() => {
         if (worktreesRef.current) {
           cleanupWorktrees(marker.project_dir, worktreesRef.current);
@@ -325,8 +321,8 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
 
       const pair = worktreesRef.current;
       if (pair) {
-        const dA = collectDiff(marker.project_dir, pair.a.branch);
-        const dB = collectDiff(marker.project_dir, pair.b.branch);
+        const dA = collectDiff(marker.project_dir, pair.a.branch, pair.a.path);
+        const dB = collectDiff(marker.project_dir, pair.b.branch, pair.b.path);
         setDiffA(dA);
         setDiffB(dB);
       }
@@ -349,8 +345,17 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     }
 
     const winnerBranch = winner === "A" ? pair.a.branch : pair.b.branch;
+    const winnerPath = winner === "A" ? pair.a.path : pair.b.path;
+    const winnerDiff = winner === "A" ? diffA : diffB;
 
     const merge = mergeWinner(marker.project_dir, winnerBranch, winner);
+
+    // Copy untracked files from winner worktree before cleanup destroys them
+    if (winnerDiff.untrackedFiles.length > 0) {
+      setAdoptionStatus("Copying untracked files...");
+      copyUntrackedFiles(winnerPath, marker.project_dir, winnerDiff.untrackedFiles);
+    }
+
     setAdoptionStatus(merge.success ? `Merged via ${merge.method}` : "Merge failed — conflicts");
 
     const summary = buildSummary({
@@ -380,7 +385,6 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
   }
 
   function cleanup() {
-    // Deregister signal cleanup since we're handling it here
     deregisterCleanupRef.current?.();
     deregisterCleanupRef.current = null;
 
@@ -402,56 +406,51 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
   }
 
   return (
-    <Box flexDirection="column" padding={1}>
-      <Box marginBottom={1}>
-        <Text bold color="cyan">
-          claude-exmode
-        </Text>
-        <Text> — Fork and Compare</Text>
+    <Box flexDirection="column" width="100%" height="100%">
+      {/* Compact header — single line */}
+      <Box>
+        <Text bold color="cyan">exmode</Text>
+        <Text dimColor> {marker.current_branch} </Text>
+        <Text dimColor>({marker.parent_session_id.slice(0, 8)})</Text>
       </Box>
 
-      <Box marginBottom={1} flexDirection="column">
-        <Text>
-          <Text bold>Session:</Text> {marker.parent_session_id}
-        </Text>
-        <Text>
-          <Text bold>Branch:</Text> {marker.current_branch}
-        </Text>
+      {/* Phase content — takes all remaining space */}
+      <Box flexDirection="column" flexGrow={1}>
+        {phase === "review" && <PromptReview prompts={prompts} />}
+
+        {phase === "executing" && handleA && handleB && (
+          <Execution
+            handleA={handleA}
+            handleB={handleB}
+            onComplete={handleExecutionComplete}
+          />
+        )}
+
+        {phase === "comparing" && finalStatsA && finalStatsB && diffA && diffB && (
+          <Comparison
+            statsA={finalStatsA}
+            statsB={finalStatsB}
+            diffA={diffA}
+            diffB={diffB}
+            judgeResult={judgeResult}
+          />
+        )}
+
+        {phase === "judging" && judgeHandle && (
+          <JudgeView
+            handle={judgeHandle}
+            onComplete={handleJudgeComplete}
+          />
+        )}
+
+        {phase === "adopting" && (
+          <Box>
+            <Text>{adoptionStatus}</Text>
+          </Box>
+        )}
       </Box>
 
-      {phase === "review" && <PromptReview prompts={prompts} />}
-
-      {phase === "executing" && handleA && handleB && (
-        <Execution
-          handleA={handleA}
-          handleB={handleB}
-          onComplete={handleExecutionComplete}
-        />
-      )}
-
-      {phase === "comparing" && finalStatsA && finalStatsB && diffA && diffB && (
-        <Comparison
-          statsA={finalStatsA}
-          statsB={finalStatsB}
-          diffA={diffA}
-          diffB={diffB}
-          judgeResult={judgeResult}
-        />
-      )}
-
-      {phase === "judging" && judgeHandle && (
-        <JudgeView
-          handle={judgeHandle}
-          onComplete={handleJudgeComplete}
-        />
-      )}
-
-      {phase === "adopting" && (
-        <Box>
-          <Text>{adoptionStatus}</Text>
-        </Box>
-      )}
-
+      {/* Bottom bar — shortcuts */}
       <KeyHint phase={phase} />
     </Box>
   );
@@ -459,11 +458,6 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
 
 // --- Exports ---
 
-/**
- * Run the exmode app with an edit loop:
- * App signals "edit prompt" → orchestrator exits app, runs zen editor,
- * reads back the edited prompt, re-launches app with updated prompts.
- */
 export async function runApp(marker: MarkerFile): Promise<string> {
   let prompts = { ...marker.prompts };
 
@@ -481,20 +475,16 @@ export async function runApp(marker: MarkerFile): Promise<string> {
     await ink.start();
     await ink.waitUntilExit();
 
-    // TypeScript can't see that appResult is set inside the closure after await,
-    // so we cast to the runtime type.
     const result = appResult as AppResult | null;
 
     if (!result || result.type === "exit") {
       return result?.summary ?? "";
     }
 
-    // result.type === "edit" — run zen editor for the prompt
     const which = result.which;
     prompts = { ...result.prompts };
     const tmpPath = join(EXMODE_DIR, `prompt-${which}.md`);
 
-    // Write current prompt to temp file
     const { writeFileSync } = await import("node:fs");
     writeFileSync(tmpPath, prompts[which], "utf-8");
 
@@ -508,7 +498,6 @@ export async function runApp(marker: MarkerFile): Promise<string> {
     await zenInk.start();
     await zenInk.waitUntilExit();
 
-    // Read back the edited prompt
     try {
       const edited = readFileSync(tmpPath, "utf-8");
       prompts[which] = edited;
@@ -516,8 +505,6 @@ export async function runApp(marker: MarkerFile): Promise<string> {
     } catch {
       log.warn(`Failed to read back edited prompt ${which}`);
     }
-
-    // Loop back — re-launch the App with updated prompts
   }
 }
 
