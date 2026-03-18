@@ -22,8 +22,11 @@ import {
   launchForkedSession,
   type SessionHandle,
 } from "./agent/fork-session.js";
+import { launchJudgeSession, type JudgeHandle } from "./agent/judge-session.js";
+import { JudgeView, type JudgeResult } from "./components/judge-view.js";
 import type { SessionStats } from "./components/session-stream.js";
-import { writeFileSync, readFileSync } from "node:fs";
+import { registerCleanup } from "./util/signal-cleanup.js";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
@@ -57,29 +60,93 @@ function EditorApp({
   );
 }
 
+// --- Zen editor for prompt editing (separate fullscreen instance) ---
+
+function ZenEditorApp({
+  filePath,
+  title,
+}: {
+  filePath: string;
+  title: string;
+}) {
+  const { exit } = useApp();
+  const { stdout } = useStdout();
+  const width = stdout?.columns ?? 120;
+  const height = stdout?.rows ?? 40;
+
+  const borderOverhead = 2;
+  const editorWidth = Math.floor(width * 0.75);
+  const editorHeight = Math.floor(height * 0.75);
+  const outerWidth = editorWidth + borderOverhead;
+  const outerHeight = editorHeight + borderOverhead;
+  const padTop = Math.max(0, Math.floor((height - outerHeight - 1) / 2));
+  const padLeft = Math.max(0, Math.floor((width - outerWidth) / 2));
+
+  return (
+    <Box width={width} height={height} flexDirection="column">
+      <Box height={padTop} />
+      <Box>
+        <Box width={padLeft} />
+        <Box flexDirection="column">
+          <Box height={1}>
+            <Text bold color="cyan">
+              {title}
+            </Text>
+            <Text dimColor> — :wq to save, :q! to cancel</Text>
+          </Box>
+          <Box
+            borderStyle="round"
+            borderColor="cyan"
+            flexDirection="column"
+            width={outerWidth}
+            height={outerHeight}
+          >
+            <NeovimEditor
+              width={editorWidth}
+              height={editorHeight}
+              config={{
+                file: filePath,
+                showChrome: false,
+                nvimArgs: ["--clean"],
+                onExit: () => exit(),
+              }}
+            />
+          </Box>
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
 // --- Exmode App (marker file exists) ---
+
+/** Result from App — either a final summary, or a request to edit a prompt. */
+type AppResult =
+  | { type: "exit"; summary: string }
+  | { type: "edit"; which: "a" | "b"; prompts: { a: string; b: string } };
 
 interface AppProps {
   marker: MarkerFile;
-  onExit: (summary: string) => void;
+  initialPrompts: { a: string; b: string };
+  onResult: (result: AppResult) => void;
 }
 
-function App({ marker, onExit }: AppProps) {
+function App({ marker, initialPrompts, onResult }: AppProps) {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const width = stdout?.columns ?? 120;
   const height = stdout?.rows ?? 40;
 
   const [phase, setPhase] = useState<Phase>("review");
-  const [prompts, setPrompts] = useState(marker.prompts);
+  const [prompts, setPrompts] = useState(initialPrompts);
   const [exited, setExited] = useState(false);
-  const [editing, setEditing] = useState<"a" | "b" | null>(null);
 
   // Execution state
   const [handleA, setHandleA] = useState<SessionHandle | null>(null);
   const [handleB, setHandleB] = useState<SessionHandle | null>(null);
   const worktreesRef = useRef<WorktreePair | null>(null);
   const hadTempCommitRef = useRef(false);
+  const deregisterCleanupRef = useRef<(() => void) | null>(null);
 
   // Comparison state
   const [finalStatsA, setFinalStatsA] = useState<SessionStats | null>(null);
@@ -87,23 +154,32 @@ function App({ marker, onExit }: AppProps) {
   const [diffA, setDiffA] = useState<DiffStats | null>(null);
   const [diffB, setDiffB] = useState<DiffStats | null>(null);
 
+  // Judge state
+  const [judgeHandle, setJudgeHandle] = useState<JudgeHandle | null>(null);
+  const [judgeResult, setJudgeResult] = useState<JudgeResult | null>(null);
+
   // Adoption state
   const [adoptionStatus, setAdoptionStatus] = useState<string>("");
 
   useInput((input, key) => {
-    if (exited || editing) return;
+    if (exited) return;
 
     if (phase === "review") {
       if (key.return) {
         startExecution();
       } else if (key.escape) {
         setExited(true);
-        onExit("");
+        onResult({ type: "exit", summary: "" });
         exit();
       } else if (input === "e") {
-        openPromptEditor("a");
+        // Signal to orchestrator: exit app, run zen editor for prompt A
+        setExited(true);
+        onResult({ type: "edit", which: "a", prompts });
+        exit();
       } else if (input === "E") {
-        openPromptEditor("b");
+        setExited(true);
+        onResult({ type: "edit", which: "b", prompts });
+        exit();
       }
     } else if (phase === "executing") {
       if (input === "c" && key.ctrl) {
@@ -114,35 +190,20 @@ function App({ marker, onExit }: AppProps) {
         adoptWinner("A");
       } else if (input === "b") {
         adoptWinner("B");
+      } else if (input === "J") {
+        startJudge();
       } else if (key.escape) {
         cleanup();
         setExited(true);
-        onExit("");
+        onResult({ type: "exit", summary: "" });
         exit();
+      }
+    } else if (phase === "judging") {
+      if (input === "c" && key.ctrl) {
+        interruptJudge();
       }
     }
   });
-
-  function openPromptEditor(which: "a" | "b") {
-    // Write current prompt to a temp file for neovim to edit
-    const tmpPath = join(EXMODE_DIR, `prompt-${which}.md`);
-    writeFileSync(tmpPath, prompts[which], "utf-8");
-    setEditing(which);
-  }
-
-  function handleEditorExit() {
-    if (!editing) return;
-    // Read back the edited prompt
-    const tmpPath = join(EXMODE_DIR, `prompt-${editing}.md`);
-    try {
-      const edited = readFileSync(tmpPath, "utf-8");
-      setPrompts((prev) => ({ ...prev, [editing]: edited }));
-      log.info(`Prompt ${editing.toUpperCase()} edited — ${edited.length} chars`);
-    } catch {
-      log.warn(`Failed to read back edited prompt ${editing}`);
-    }
-    setEditing(null);
-  }
 
   function startExecution() {
     try {
@@ -153,6 +214,18 @@ function App({ marker, onExit }: AppProps) {
         marker.parent_session_id,
       );
       worktreesRef.current = pair;
+
+      // Register cleanup for signal handlers (SIGINT/SIGTERM)
+      deregisterCleanupRef.current = registerCleanup(() => {
+        if (worktreesRef.current) {
+          cleanupWorktrees(marker.project_dir, worktreesRef.current);
+          worktreesRef.current = null;
+        }
+        if (hadTempCommitRef.current) {
+          resetTempCommit(marker.project_dir);
+          hadTempCommitRef.current = false;
+        }
+      });
 
       const a = launchForkedSession({
         prompt: prompts.a,
@@ -173,6 +246,8 @@ function App({ marker, onExit }: AppProps) {
       setHandleB(b);
       setPhase("executing");
     } catch (err) {
+      deregisterCleanupRef.current?.();
+      deregisterCleanupRef.current = null;
       if (worktreesRef.current) {
         cleanupWorktrees(marker.project_dir, worktreesRef.current);
       }
@@ -180,7 +255,7 @@ function App({ marker, onExit }: AppProps) {
         resetTempCommit(marker.project_dir);
       }
       setExited(true);
-      onExit(`Error starting execution: ${err}`);
+      onResult({ type: "exit", summary: `Error starting execution: ${err}` });
       exit();
     }
   }
@@ -197,8 +272,49 @@ function App({ marker, onExit }: AppProps) {
     } catch (err) {
       log.warn(`Failed to interrupt session B: ${err}`);
     }
-    // Sessions will emit result messages with is_error/subtype indicating interruption,
-    // which SessionStream handles — it calls onDone/onStats, triggering handleExecutionComplete.
+  }
+
+  function startJudge() {
+    const pair = worktreesRef.current;
+    if (!pair || !finalStatsA || !finalStatsB || !diffA || !diffB) {
+      log.warn("startJudge: missing state — cannot launch judge");
+      return;
+    }
+
+    log.info("Launching AI judge session");
+    try {
+      const handle = launchJudgeSession({
+        parentSessionId: marker.parent_session_id,
+        projectDir: marker.project_dir,
+        promptA: prompts.a,
+        promptB: prompts.b,
+        statsA: finalStatsA,
+        statsB: finalStatsB,
+        diffA,
+        diffB,
+        worktreePathA: pair.a.path,
+        worktreePathB: pair.b.path,
+      });
+      setJudgeHandle(handle);
+      setPhase("judging");
+    } catch (err) {
+      log.error(`Failed to launch judge: ${err}`);
+    }
+  }
+
+  function interruptJudge() {
+    log.info("User interrupted judge session (Ctrl+C)");
+    try {
+      judgeHandle?.query.interrupt();
+    } catch (err) {
+      log.warn(`Failed to interrupt judge: ${err}`);
+    }
+  }
+
+  function handleJudgeComplete(result: JudgeResult) {
+    log.info(`Judge complete — recommendation=${result.recommendation}, error=${result.error}`);
+    setJudgeResult(result);
+    setPhase("comparing");
   }
 
   const handleExecutionComplete = useCallback(
@@ -246,6 +362,7 @@ function App({ marker, onExit }: AppProps) {
       merge,
       promptA: prompts.a,
       promptB: prompts.b,
+      judgeResult,
     });
 
     cleanupWorktrees(marker.project_dir, pair);
@@ -258,11 +375,15 @@ function App({ marker, onExit }: AppProps) {
 
     log.info(`Adoption complete — summary length: ${summary.length}`);
     setExited(true);
-    onExit(summary);
+    onResult({ type: "exit", summary });
     exit();
   }
 
   function cleanup() {
+    // Deregister signal cleanup since we're handling it here
+    deregisterCleanupRef.current?.();
+    deregisterCleanupRef.current = null;
+
     if (worktreesRef.current) {
       cleanupWorktrees(marker.project_dir, worktreesRef.current);
       worktreesRef.current = null;
@@ -276,33 +397,8 @@ function App({ marker, onExit }: AppProps) {
   function finishWithError(msg: string) {
     cleanup();
     setExited(true);
-    onExit(`Error: ${msg}`);
+    onResult({ type: "exit", summary: `Error: ${msg}` });
     exit();
-  }
-
-  // When editing a prompt, show fullscreen neovim
-  if (editing) {
-    const tmpPath = join(EXMODE_DIR, `prompt-${editing}.md`);
-    return (
-      <Box flexDirection="column" width={width} height={height}>
-        <Box height={1}>
-          <Text bold color="cyan">
-            Editing Approach {editing.toUpperCase()} prompt
-          </Text>
-          <Text dimColor> — :wq to save, :q! to cancel</Text>
-        </Box>
-        <NeovimEditor
-          width={width}
-          height={height - 1}
-          config={{
-            file: tmpPath,
-            showChrome: false,
-            nvimArgs: ["--clean"],
-            onExit: handleEditorExit,
-          }}
-        />
-      </Box>
-    );
   }
 
   return (
@@ -339,6 +435,14 @@ function App({ marker, onExit }: AppProps) {
           statsB={finalStatsB}
           diffA={diffA}
           diffB={diffB}
+          judgeResult={judgeResult}
+        />
+      )}
+
+      {phase === "judging" && judgeHandle && (
+        <JudgeView
+          handle={judgeHandle}
+          onComplete={handleJudgeComplete}
         />
       )}
 
@@ -355,19 +459,72 @@ function App({ marker, onExit }: AppProps) {
 
 // --- Exports ---
 
+/**
+ * Run the exmode app with an edit loop:
+ * App signals "edit prompt" → orchestrator exits app, runs zen editor,
+ * reads back the edited prompt, re-launches app with updated prompts.
+ */
 export async function runApp(marker: MarkerFile): Promise<string> {
-  let summary = "";
+  let prompts = { ...marker.prompts };
 
-  const ink = withFullScreen(
-    <App marker={marker} onExit={(s) => (summary = s)} />,
-  );
-  await ink.start();
-  await ink.waitUntilExit();
-  return summary;
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    let appResult: AppResult | null = null;
+
+    const ink = withFullScreen(
+      <App
+        marker={marker}
+        initialPrompts={prompts}
+        onResult={(r) => (appResult = r)}
+      />,
+    );
+    await ink.start();
+    await ink.waitUntilExit();
+
+    // TypeScript can't see that appResult is set inside the closure after await,
+    // so we cast to the runtime type.
+    const result = appResult as AppResult | null;
+
+    if (!result || result.type === "exit") {
+      return result?.summary ?? "";
+    }
+
+    // result.type === "edit" — run zen editor for the prompt
+    const which = result.which;
+    prompts = { ...result.prompts };
+    const tmpPath = join(EXMODE_DIR, `prompt-${which}.md`);
+
+    // Write current prompt to temp file
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(tmpPath, prompts[which], "utf-8");
+
+    log.info(`Opening zen editor for prompt ${which.toUpperCase()}`);
+    const zenInk = withFullScreen(
+      <ZenEditorApp
+        filePath={tmpPath}
+        title={`Editing Approach ${which.toUpperCase()} prompt`}
+      />,
+    );
+    await zenInk.start();
+    await zenInk.waitUntilExit();
+
+    // Read back the edited prompt
+    try {
+      const edited = readFileSync(tmpPath, "utf-8");
+      prompts[which] = edited;
+      log.info(`Prompt ${which.toUpperCase()} edited — ${edited.length} chars`);
+    } catch {
+      log.warn(`Failed to read back edited prompt ${which}`);
+    }
+
+    // Loop back — re-launch the App with updated prompts
+  }
 }
 
 export async function runEditor(filePath: string): Promise<void> {
-  const ink = withFullScreen(<EditorApp filePath={filePath} />);
+  const ink = withFullScreen(
+    <ZenEditorApp filePath={filePath} title="Editing prompt" />,
+  );
   await ink.start();
   await ink.waitUntilExit();
 }

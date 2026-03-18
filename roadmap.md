@@ -6,7 +6,7 @@
 - [x] Agent SDK `forkSession` test — verify `query()` with `resume` + `forkSession: true` inherits parent context
 - [x] Concurrent `query()` test — two `query()` calls via `Promise.all()` stream events correctly
 - [x] `$EDITOR` lifetime test — confirm Claude Code has no timeout on the editor process
-- [ ] Ink in `$EDITOR` test — fullscreen Ink app renders correctly when spawned as `$EDITOR`, Claude Code reads temp file on exit
+- [x] Ink in `$EDITOR` test — fullscreen Ink app renders correctly when spawned as `$EDITOR`, Claude Code reads temp file on exit
 
 ## Phase 1: Skeleton
 
@@ -18,7 +18,7 @@
 - [x] `/exmode` skill — `SKILL.md` that collects prompts, writes marker, instructs Ctrl+G
 - [x] Orphaned worktree cleanup on startup (`src/util/cleanup.ts`)
 - [x] Editor spawning utility with `shell-quote` parsing (`src/util/spawn-editor.ts`)
-- [ ] End-to-end smoke test — `/exmode` → marker → Ctrl+G → Ink app → Claude reads summary
+- [x] End-to-end smoke test — `/exmode` → marker → Ctrl+G → Ink app → Claude reads summary
 
 ## Phase 2: Prompt Review
 
@@ -37,7 +37,7 @@
 - [x] `<SessionStream>` component — consume async generator, display scrolling log (last ~20 lines)
 - [x] `<Execution>` phase — split-pane with two `<SessionStream>` components
 - [x] `<StatsBar>` component — live metrics per session (tokens, cost, turns, duration)
-- [ ] Ctrl+C interruption — call `session.interrupt()` on both sessions, proceed to comparison
+- [x] Ctrl+C interruption — call `session.interrupt()` on both sessions, proceed to comparison
 - [ ] Integration test — two sessions run in parallel, output streams live to TUI
 
 ## Phase 4: Comparison & Adoption
@@ -52,18 +52,26 @@
 
 ## Phase 5: Polish
 
-- [ ] Error handling for all failure modes (auth failure, worktree creation, one-sided errors)
-- [ ] Signal handlers — `SIGINT`, `SIGTERM` with cleanup
-- [ ] Crash recovery — orphaned worktree detection and removal on startup
+- [x] Error handling for all failure modes (auth failure, worktree creation, one-sided errors)
+- [x] Signal handlers — `SIGINT`, `SIGTERM` with cleanup via `signal-cleanup.ts` registry
+- [x] Crash recovery — orphaned worktree detection and removal on startup (`src/util/cleanup.ts`)
 - [ ] Optional test command execution in each worktree with timeout
-- [ ] Skill instructions refinement for summary interpretation
-- [ ] Edge cases — empty diffs, one-sided failures, user abort at each phase
-- [ ] `<KeyHint>` component — contextual keyboard shortcut hints per phase
+- [x] Skill instructions refinement for summary interpretation (SKILL.md covers all cases)
+- [x] Edge cases — empty diffs, one-sided failures, user abort at each phase
+- [x] `<KeyHint>` component — contextual keyboard shortcut hints per phase
+
+## Phase 6: AI Judge
+
+- [x] Judge session launcher — `src/agent/judge-session.ts` builds rich prompt with both prompts, outputs, diffs, worktree paths
+- [x] Judge view component — `src/components/judge-view.tsx` streams judge analysis with recommendation extraction
+- [x] Phase integration — `[J]` from comparison launches judge, returns to comparison with recommendation banner
+- [x] Summary integration — judge reasoning included in adoption summary for parent session context
 
 ## Future / Out of Scope for V1
 
 - [ ] N-way comparison — tournament bracket model for 3+ approaches
-- [ ] Embedded text editor — Ink-native editor instead of shelling out to vim
+- [x] Embedded text editor — Ink-native editor instead of shelling out to vim
 - [ ] Multi-agent support — abstract session spawning behind an interface
 - [ ] Cost budgeting — enforce `max_budget_usd` cap per forked session
 - [ ] Analytics integration — log fork results to external backend
+

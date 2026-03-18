@@ -3,13 +3,18 @@
  *
  * Usage:
  *   node dist/cli.mjs edit [file]        — Test single-file neovim editing
+ *   node dist/cli.mjs zen-edit [file]    — Test centered zen-mode neovim editing
  *   node dist/cli.mjs review             — Test two-prompt review UI with dummy prompts
  *   node dist/cli.mjs review --prompts "prompt A" "prompt B"
  */
 
+import React from "react";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { Box, Text, useApp, useStdout } from "ink";
+import { withFullScreen } from "fullscreen-ink";
+import { NeovimEditor } from "neovim-ink";
 import { runApp, runEditor } from "./app.js";
 import type { MarkerFile } from "./marker/protocol.js";
 import { log } from "./util/logger.js";
@@ -44,6 +49,68 @@ if (command === "edit") {
   }
   log.info(`CLI: edit mode — file=${file}`);
   await runEditor(file);
+  console.log(`File saved at: ${file}`);
+  process.exit(0);
+}
+
+if (command === "zen-edit") {
+  const file = args[1] || join(tmpdir(), "claude-exmode-zen-test.md");
+  if (!args[1]) {
+    writeFileSync(file, "# Zen Mode Test\n\nThis editor should be centered at 75% of screen.\n", "utf-8");
+  }
+  log.info(`CLI: zen-edit mode — file=${file}`);
+
+  function ZenEditor({ filePath }: { filePath: string }) {
+    const { exit } = useApp();
+    const { stdout } = useStdout();
+    const width = stdout?.columns ?? 120;
+    const height = stdout?.rows ?? 40;
+
+    const borderOverhead = 2;
+    const editorWidth = Math.floor(width * 0.75);
+    const editorHeight = Math.floor(height * 0.75);
+    const outerWidth = editorWidth + borderOverhead;
+    const outerHeight = editorHeight + borderOverhead;
+    const padTop = Math.max(0, Math.floor((height - outerHeight - 1) / 2));
+    const padLeft = Math.max(0, Math.floor((width - outerWidth) / 2));
+
+    return (
+      <Box width={width} height={height} flexDirection="column">
+        <Box height={padTop} />
+        <Box>
+          <Box width={padLeft} />
+          <Box flexDirection="column">
+            <Box height={1}>
+              <Text bold color="cyan">Zen Mode Editor</Text>
+              <Text dimColor> — :wq to save, :q! to cancel</Text>
+            </Box>
+            <Box
+              borderStyle="round"
+              borderColor="cyan"
+              flexDirection="column"
+              width={outerWidth}
+              height={outerHeight}
+            >
+              <NeovimEditor
+                width={editorWidth}
+                height={editorHeight}
+                config={{
+                  file: filePath,
+                  showChrome: false,
+                  nvimArgs: ["--clean"],
+                  onExit: () => exit(),
+                }}
+              />
+            </Box>
+          </Box>
+        </Box>
+      </Box>
+    );
+  }
+
+  const ink = withFullScreen(<ZenEditor filePath={file} />);
+  await ink.start();
+  await ink.waitUntilExit();
   console.log(`File saved at: ${file}`);
   process.exit(0);
 }

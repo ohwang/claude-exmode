@@ -1,6 +1,7 @@
 import type { SessionStats } from "../components/session-stream.js";
 import type { DiffStats } from "../git/diff.js";
 import type { MergeResult } from "../git/merge.js";
+import type { JudgeResult } from "../components/judge-view.js";
 
 function formatDuration(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -18,6 +19,7 @@ interface BuildSummaryInput {
   merge: MergeResult;
   promptA: string;
   promptB: string;
+  judgeResult?: JudgeResult | null;
 }
 
 export function buildSummary(input: BuildSummaryInput): string {
@@ -33,6 +35,16 @@ export function buildSummary(input: BuildSummaryInput): string {
     `**Winner: Approach ${winner}** (${merge.success ? `adopted via ${merge.method}` : "merge failed — conflicts reported"})`,
     "",
   ];
+
+  if (winStats.error) {
+    lines.push(`> **Note:** The winning session encountered an error: ${winStats.error}`);
+    lines.push("> Review the merged changes carefully.");
+    lines.push("");
+  }
+  if (loseStats.error) {
+    lines.push(`> Approach ${loser} errored: ${loseStats.error}`);
+    lines.push("");
+  }
 
   // Winner's full output — this is the key context for the parent session
   lines.push(`### Approach ${winner} Output`);
@@ -92,6 +104,21 @@ export function buildSummary(input: BuildSummaryInput): string {
   lines.push(`| Files changed | ${diffA.filesChanged} | ${diffB.filesChanged} |`);
   lines.push(`| Diff size | +${diffA.insertions}/-${diffA.deletions} | +${diffB.insertions}/-${diffB.deletions} |`);
   lines.push("");
+
+  // AI Judge analysis (if used)
+  if (input.judgeResult?.reasoning) {
+    lines.push("### AI Judge Analysis");
+    if (input.judgeResult.recommendation) {
+      lines.push(`**Judge recommended: Approach ${input.judgeResult.recommendation}**`);
+      lines.push("");
+    }
+    // Truncate judge reasoning to avoid overwhelming context
+    const reasoning = input.judgeResult.reasoning.length > 3000
+      ? input.judgeResult.reasoning.slice(0, 3000) + "\n\n...(truncated)"
+      : input.judgeResult.reasoning;
+    lines.push(reasoning);
+    lines.push("");
+  }
 
   lines.push("### Context for Continuation");
   lines.push(`The winning session's code changes are ${merge.success ? "now merged into your branch" : "NOT merged due to conflicts"}. The full output above provides context for continuing the conversation.`);

@@ -1,17 +1,32 @@
 import { writeFileSync } from "node:fs";
 import { log } from "./util/logger.js";
 import { cleanupOrphanedWorktrees } from "./util/cleanup.js";
+import { runAllCleanups } from "./util/signal-cleanup.js";
 import { readMarker, deleteMarker } from "./marker/protocol.js";
 import { runApp, runEditor } from "./app.js";
 
 // Catch any unhandled errors
 process.on("uncaughtException", (err) => {
   log.error(`UNCAUGHT: ${err.stack ?? err.message}`);
+  runAllCleanups();
   process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   log.error(`UNHANDLED REJECTION: ${reason}`);
+  runAllCleanups();
   process.exit(1);
+});
+
+// Clean up worktrees and temp commits on termination signals
+process.on("SIGINT", () => {
+  log.info("Received SIGINT — running cleanup");
+  runAllCleanups();
+  process.exit(130);
+});
+process.on("SIGTERM", () => {
+  log.info("Received SIGTERM — running cleanup");
+  runAllCleanups();
+  process.exit(143);
 });
 
 log.info("--- session start ---");
