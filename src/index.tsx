@@ -1,7 +1,25 @@
 import { writeFileSync } from "node:fs";
+import { log } from "./util/logger.js";
 import { cleanupOrphanedWorktrees } from "./util/cleanup.js";
 import { readMarker, deleteMarker } from "./marker/protocol.js";
-import { runApp, runNoMarker } from "./app.js";
+import { runApp, runEditor } from "./app.js";
+
+// Catch any unhandled errors
+process.on("uncaughtException", (err) => {
+  log.error(`UNCAUGHT: ${err.stack ?? err.message}`);
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  log.error(`UNHANDLED REJECTION: ${reason}`);
+  process.exit(1);
+});
+
+log.info("--- session start ---");
+log.info(`argv: ${process.argv.join(" ")}`);
+log.info(`cwd: ${process.cwd()}`);
+log.info(`EDITOR: ${process.env.EDITOR ?? "(not set)"}`);
+log.info(`CLAUDE_EXMODE_SESSION_ID: ${process.env.CLAUDE_EXMODE_SESSION_ID ?? "(not set)"}`);
+log.info(`CLAUDE_EXMODE_PROJECT_DIR: ${process.env.CLAUDE_EXMODE_PROJECT_DIR ?? "(not set)"}`);
 
 // Best-effort cleanup of orphaned worktrees from previous crashed runs
 cleanupOrphanedWorktrees();
@@ -9,6 +27,7 @@ cleanupOrphanedWorktrees();
 // Get temp file path from argv (Claude Code passes it as the first argument)
 const tempFile = process.argv[2];
 if (!tempFile) {
+  log.error("No temp file argument provided");
   console.error("Usage: claude-exmode <temp-file>");
   process.exit(1);
 }
@@ -17,18 +36,23 @@ if (!tempFile) {
 const marker = readMarker();
 
 if (!marker) {
-  // No marker — show message and wait for keypress
-  await runNoMarker();
+  // No marker — open embedded neovim to edit the prompt file
+  log.info(`No marker file found — opening neovim editor for ${tempFile}`);
+  await runEditor(tempFile);
   process.exit(0);
 } else {
-  // Fork mode: marker exists — delete it to prevent double-invocation
+  log.info(`Marker found — session=${marker.parent_session_id}, branch=${marker.current_branch}`);
+  log.info(`Prompt A: ${marker.prompts.a.slice(0, 100)}...`);
+  log.info(`Prompt B: ${marker.prompts.b.slice(0, 100)}...`);
   deleteMarker();
 
-  // Run the fullscreen TUI
-  const summary = await runApp(marker);
-
-  // Write summary to temp file for Claude Code to read back
-  writeFileSync(tempFile, summary, "utf-8");
-
-  process.exit(0);
+  try {
+    const summary = await runApp(marker);
+    log.info(`App exited — summary length: ${summary.length}`);
+    writeFileSync(tempFile, summary, "utf-8");
+    process.exit(0);
+  } catch (err: any) {
+    log.error(`APP ERROR: ${err.stack ?? err.message ?? err}`);
+    process.exit(1);
+  }
 }

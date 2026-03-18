@@ -1,8 +1,10 @@
 import { readdirSync, statSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
+import { log } from "./logger.js";
 
-const WORKTREE_BASE = "/tmp/claude-exmode-worktrees";
+const WORKTREE_BASE = join(homedir(), ".claude-exmode", "worktrees");
 const ORPHAN_THRESHOLD_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 /**
@@ -30,6 +32,7 @@ export function cleanupOrphanedWorktrees(): void {
         if (!stat.isDirectory()) continue;
         if (now - stat.mtimeMs < ORPHAN_THRESHOLD_MS) continue;
 
+        log.info(`cleanupOrphanedWorktrees: removing orphaned worktree ${fullPath}`);
         // Try git worktree remove first
         try {
           execFileSync("git", ["worktree", "remove", "--force", fullPath], {
