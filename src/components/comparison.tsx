@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Box, Text, useStdout, useInput } from "ink";
 import type { SessionStats } from "./session-stream.js";
 import type { DiffStats } from "../git/diff.js";
@@ -111,8 +111,9 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
   const headerRows = 1 + (hasJudge ? 1 : 0) + ((errorA || errorB) ? 1 : 0) + 1;
   const viewportHeight = Math.max(rows - headerRows - 2, 10); // -2 for border top/bottom
 
-  const contentA = buildPaneContent(statsA, diffA, contentWidth);
-  const contentB = buildPaneContent(statsB, diffB, contentWidth);
+  // Memoize expensive markdown rendering — only recompute when inputs change
+  const contentA = useMemo(() => buildPaneContent(statsA, diffA, contentWidth), [statsA, diffA, contentWidth]);
+  const contentB = useMemo(() => buildPaneContent(statsB, diffB, contentWidth), [statsB, diffB, contentWidth]);
 
   const [focus, setFocus] = useState<"A" | "B">("A");
   const [scrollA, setScrollA] = useState(0);
@@ -121,9 +122,17 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
   const maxScrollA = Math.max(0, contentA.length - viewportHeight);
   const maxScrollB = Math.max(0, contentB.length - viewportHeight);
 
+  // Keep scroll bounds in refs so the mouse handler doesn't need to be recreated on every scroll
+  const maxScrollARef = useRef(maxScrollA);
+  const maxScrollBRef = useRef(maxScrollB);
+  const paneWidthRef = useRef(paneWidth);
+  maxScrollARef.current = maxScrollA;
+  maxScrollBRef.current = maxScrollB;
+  paneWidthRef.current = paneWidth;
+
   const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
 
-  // Enable SGR mouse reporting
+  // Enable SGR mouse reporting — runs once on mount
   useEffect(() => {
     process.stdout.write("\x1b[?1000h");
     process.stdout.write("\x1b[?1006h");
@@ -133,7 +142,7 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
     };
   }, []);
 
-  // Mouse handling
+  // Mouse handling — stable listener, reads scroll bounds from refs
   useEffect(() => {
     const handleData = (data: Buffer) => {
       const str = data.toString("utf-8");
@@ -143,15 +152,15 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
       const button = parseInt(sgrMatch[1], 10);
       const col = parseInt(sgrMatch[2], 10);
       const isRelease = sgrMatch[4] === "m";
-      const paneForCol: "A" | "B" = col <= paneWidth ? "A" : "B";
+      const paneForCol: "A" | "B" = col <= paneWidthRef.current ? "A" : "B";
 
       if (button === 64 || button === 65) {
         const delta = button === 65 ? 3 : -3;
         if (paneForCol === "A") {
-          setScrollA((s) => clamp(s + delta, maxScrollA));
+          setScrollA((s) => clamp(s + delta, maxScrollARef.current));
           setFocus("A");
         } else {
-          setScrollB((s) => clamp(s + delta, maxScrollB));
+          setScrollB((s) => clamp(s + delta, maxScrollBRef.current));
           setFocus("B");
         }
         return;
@@ -166,7 +175,7 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
     return () => {
       process.stdin.removeListener("data", handleData);
     };
-  }, [paneWidth, maxScrollA, maxScrollB]);
+  }, []);
 
   // Keyboard
   useInput((input, key) => {

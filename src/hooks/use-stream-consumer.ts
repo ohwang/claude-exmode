@@ -7,6 +7,7 @@ import { renderMarkdown } from "../util/markdown.js";
 
 const LINE_BUFFER_LIMIT = 300;
 const FLUSH_INTERVAL_MS = 300;
+const STATS_THROTTLE_MS = 200;
 
 export interface StreamStats {
   turns: number;
@@ -88,6 +89,21 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
   useEffect(() => {
     let cancelled = false;
     const startTime = Date.now();
+    let lastStatsFlush = 0;
+
+    /** Append lines to the display buffer, trimming to LINE_BUFFER_LIMIT. */
+    function appendLines(newItems: DisplayLine[]) {
+      setLines((prev) => {
+        const total = prev.length + newItems.length;
+        if (total <= LINE_BUFFER_LIMIT) {
+          // Under limit — concat without slicing
+          return prev.concat(newItems);
+        }
+        // Over limit — keep only the tail
+        const keep = LINE_BUFFER_LIMIT - newItems.length;
+        return (keep > 0 ? prev.slice(-keep) : []).concat(newItems.slice(-LINE_BUFFER_LIMIT));
+      });
+    }
 
     /** Render the accumulated markdown block and add to display lines. */
     function flushMdBlock() {
@@ -104,7 +120,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
           const renderedLines: DisplayLine[] = rendered
             .split("\n")
             .map((text) => ({ text, style: "text" as const }));
-          setLines((prev) => [...prev, ...renderedLines].slice(-LINE_BUFFER_LIMIT));
+          appendLines(renderedLines);
           return;
         } catch {
           // Fall through to raw text on error
@@ -116,7 +132,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
         .split("\n")
         .filter((s) => s.length > 0)
         .map((text) => ({ text, style: "text" as const }));
-      setLines((prev) => [...prev, ...rawLines].slice(-LINE_BUFFER_LIMIT));
+      appendLines(rawLines);
     }
 
     /** Process a completed text line — accumulate in block buffer, detect boundaries. */
@@ -162,10 +178,10 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
       const counterLine: DisplayLine = { text: counterText, style: "tool" };
 
       if (counts.size === 1 && counts.get(toolName) === 1) {
-        setLines((prev) => [...prev, counterLine].slice(-LINE_BUFFER_LIMIT));
+        appendLines([counterLine]);
       } else {
         setLines((prev) => {
-          const updated = [...prev];
+          const updated = prev.slice();
           updated[updated.length - 1] = counterLine;
           return updated;
         });
@@ -241,7 +257,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
             } else {
               inToolStreakRef.current = false;
               toolCountsRef.current.clear();
-              setLines((prev) => [...prev, item].slice(-LINE_BUFFER_LIMIT));
+              appendLines([item]);
             }
           }
         }
@@ -265,16 +281,20 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
           return;
         }
 
-        const current: StreamStats = {
-          turns,
-          cost: 0,
-          durationMs: Date.now() - startTime,
-          done: false,
-          error: null,
-          output: outputBufRef.current,
-        };
-        setStats(current);
-        onStatsRef.current?.(current);
+        const now = Date.now();
+        if (now - lastStatsFlush >= STATS_THROTTLE_MS) {
+          lastStatsFlush = now;
+          const current: StreamStats = {
+            turns,
+            cost: 0,
+            durationMs: now - startTime,
+            done: false,
+            error: null,
+            output: outputBufRef.current,
+          };
+          setStats(current);
+          onStatsRef.current?.(current);
+        }
       }
 
       // Generator exhausted without result

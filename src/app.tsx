@@ -24,7 +24,9 @@ import {
   type SessionHandle,
 } from "./agent/fork-session.js";
 import { launchJudgeSession, type JudgeHandle } from "./agent/judge-session.js";
+import { launchCombineSession, type CombineHandle } from "./agent/combine-session.js";
 import { JudgeView, type JudgeResult } from "./components/judge-view.js";
+import { CombineView, type CombineResult } from "./components/combine-view.js";
 import { Diagnostic } from "./components/diagnostic.js";
 import type { SessionStats } from "./components/session-stream.js";
 import { registerCleanup } from "./util/signal-cleanup.js";
@@ -157,6 +159,9 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
   const [judgeHandle, setJudgeHandle] = useState<JudgeHandle | null>(null);
   const [judgeResult, setJudgeResult] = useState<JudgeResult | null>(null);
 
+  // Combine state
+  const [combineHandle, setCombineHandle] = useState<CombineHandle | null>(null);
+
   // Adoption state
   const [adoptionStatus, setAdoptionStatus] = useState<string>("");
 
@@ -201,6 +206,8 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
         adoptWinner("B");
       } else if (input === "J") {
         startJudge();
+      } else if (input === "C") {
+        startCombine();
       } else if (key.escape) {
         cleanup();
         setExited(true);
@@ -210,6 +217,10 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     } else if (phase === "judging") {
       if (input === "c" && key.ctrl) {
         interruptJudge();
+      }
+    } else if (phase === "combining") {
+      if (input === "c" && key.ctrl) {
+        interruptCombine();
       }
     }
   });
@@ -325,16 +336,93 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     setPhase("comparing");
   }
 
+  function startCombine() {
+    const pair = worktreesRef.current;
+    if (!pair || !finalStatsA || !finalStatsB || !diffA || !diffB) {
+      log.warn("startCombine: missing state — cannot launch combine");
+      return;
+    }
+
+    log.info("Launching combine session");
+    try {
+      const handle = launchCombineSession({
+        parentSessionId: marker.parent_session_id,
+        projectDir: marker.project_dir,
+        promptA: prompts.a,
+        promptB: prompts.b,
+        statsA: finalStatsA,
+        statsB: finalStatsB,
+        diffA,
+        diffB,
+        worktreePathA: pair.a.path,
+        worktreePathB: pair.b.path,
+      });
+      setCombineHandle(handle);
+      setPhase("combining");
+    } catch (err) {
+      log.error(`Failed to launch combine: ${err}`);
+    }
+  }
+
+  function interruptCombine() {
+    log.info("User interrupted combine session (Ctrl+C)");
+    try {
+      combineHandle?.query.interrupt();
+    } catch (err) {
+      log.warn(`Failed to interrupt combine: ${err}`);
+    }
+  }
+
+  function handleCombineComplete(result: CombineResult) {
+    log.info(`Combine complete — error=${result.error}`);
+    setPhase("adopting");
+    setAdoptionStatus("Cleaning up...");
+
+    if (!finalStatsA || !finalStatsB || !diffA || !diffB) {
+      finishWithError("Missing comparison state for combine summary");
+      return;
+    }
+
+    // Combine session applied changes directly to projectDir — no merge needed
+    const summary = buildSummary({
+      winner: "combine",
+      statsA: finalStatsA,
+      statsB: finalStatsB,
+      diffA,
+      diffB,
+      merge: { success: true, method: "none", conflictFiles: [] },
+      promptA: prompts.a,
+      promptB: prompts.b,
+      judgeResult,
+      combineStats: result.stats,
+    });
+
+    cleanupWorktrees(marker.project_dir, worktreesRef.current!);
+    worktreesRef.current = null;
+
+    if (hadTempCommitRef.current) {
+      resetTempCommit(marker.project_dir);
+      hadTempCommitRef.current = false;
+    }
+
+    log.info(`Combine adoption complete — summary length: ${summary.length}`);
+    setExited(true);
+    onResult({ type: "exit", summary });
+    exit();
+  }
+
   const handleExecutionComplete = useCallback(
-    (statsA: SessionStats, statsB: SessionStats) => {
+    async (statsA: SessionStats, statsB: SessionStats) => {
       log.info("Execution complete — collecting diffs for comparison");
       setFinalStatsA(statsA);
       setFinalStatsB(statsB);
 
       const pair = worktreesRef.current;
       if (pair) {
-        const dA = collectDiff(marker.project_dir, pair.a.branch, pair.a.path);
-        const dB = collectDiff(marker.project_dir, pair.b.branch, pair.b.path);
+        const [dA, dB] = await Promise.all([
+          collectDiff(marker.project_dir, pair.a.branch, pair.a.path),
+          collectDiff(marker.project_dir, pair.b.branch, pair.b.path),
+        ]);
         setDiffA(dA);
         setDiffB(dB);
       }
@@ -456,6 +544,13 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
               <JudgeView
                 handle={judgeHandle}
                 onComplete={handleJudgeComplete}
+              />
+            )}
+
+            {phase === "combining" && combineHandle && (
+              <CombineView
+                handle={combineHandle}
+                onComplete={handleCombineComplete}
               />
             )}
 

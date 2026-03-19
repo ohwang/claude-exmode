@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Text } from "ink";
 
-export type Phase = "review" | "executing" | "comparing" | "judging" | "adopting";
+export type Phase = "review" | "executing" | "comparing" | "judging" | "combining" | "adopting";
 
 const hints: Record<Phase, Array<{ key: string; label: string }>> = {
   review: [
@@ -21,11 +21,19 @@ const hints: Record<Phase, Array<{ key: string; label: string }>> = {
     { key: "a", label: "Pick A" },
     { key: "b", label: "Pick B" },
     { key: "J", label: "AI Judge" },
+    { key: "C", label: "Combine" },
     { key: "j/k", label: "Scroll" },
     { key: "d/u", label: "Page" },
     { key: "h/l", label: "Focus" },
     { key: "D", label: "Diagnostic" },
     { key: "Esc", label: "Abort" },
+  ],
+  combining: [
+    { key: "j/k", label: "Scroll" },
+    { key: "d/u", label: "Page" },
+    { key: "Enter", label: "Accept" },
+    { key: "D", label: "Diagnostic" },
+    { key: "Ctrl+C", label: "Interrupt" },
   ],
   judging: [
     { key: "j/k", label: "Scroll" },

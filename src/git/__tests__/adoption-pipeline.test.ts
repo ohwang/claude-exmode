@@ -50,7 +50,7 @@ describe("adoption pipeline", () => {
     rmSync(repoDir, { recursive: true, force: true });
   });
 
-  it("detects tracked file changes in a worktree branch", () => {
+  it("detects tracked file changes in a worktree branch", async () => {
     const branch = "exmode/test/a";
     const wtPath = createWorktree(repoDir, branch);
 
@@ -60,7 +60,7 @@ describe("adoption pipeline", () => {
       execFileSync("git", ["add", "."], { cwd: wtPath, stdio: "ignore" });
       execFileSync("git", ["commit", "-m", "modify file"], { cwd: wtPath, stdio: "ignore" });
 
-      const diff = collectDiff(repoDir, branch, wtPath);
+      const diff = await collectDiff(repoDir, branch, wtPath);
       expect(diff.filesChanged).toBe(1);
       expect(diff.changedFiles).toContain("initial.txt");
       expect(diff.insertions).toBeGreaterThan(0);
@@ -69,7 +69,7 @@ describe("adoption pipeline", () => {
     }
   });
 
-  it("detects untracked files in a worktree", () => {
+  it("detects untracked files in a worktree", async () => {
     const branch = "exmode/test/a";
     const wtPath = createWorktree(repoDir, branch);
 
@@ -77,7 +77,7 @@ describe("adoption pipeline", () => {
       // Simulate a forked session creating a new file without git-adding it
       writeFileSync(join(wtPath, "research-survey.md"), "# Research\nSome findings\n");
 
-      const diff = collectDiff(repoDir, branch, wtPath);
+      const diff = await collectDiff(repoDir, branch, wtPath);
       expect(diff.untrackedFiles).toContain("research-survey.md");
       expect(diff.filesChanged).toBe(1);
       expect(diff.changedFiles).toContain("research-survey.md");
@@ -86,7 +86,7 @@ describe("adoption pipeline", () => {
     }
   });
 
-  it("detects both tracked and untracked changes together", () => {
+  it("detects both tracked and untracked changes together", async () => {
     const branch = "exmode/test/a";
     const wtPath = createWorktree(repoDir, branch);
 
@@ -99,7 +99,7 @@ describe("adoption pipeline", () => {
       // Create an untracked file
       writeFileSync(join(wtPath, "new-file.txt"), "hello\n");
 
-      const diff = collectDiff(repoDir, branch, wtPath);
+      const diff = await collectDiff(repoDir, branch, wtPath);
       expect(diff.filesChanged).toBe(2);
       expect(diff.changedFiles).toContain("initial.txt");
       expect(diff.changedFiles).toContain("new-file.txt");
@@ -109,7 +109,7 @@ describe("adoption pipeline", () => {
     }
   });
 
-  it("copies untracked files from worktree to project dir", () => {
+  it("copies untracked files from worktree to project dir", async () => {
     const branch = "exmode/test/a";
     const wtPath = createWorktree(repoDir, branch);
 
@@ -119,7 +119,7 @@ describe("adoption pipeline", () => {
       mkdirSync(join(wtPath, "docs"), { recursive: true });
       writeFileSync(join(wtPath, "docs", "notes.md"), "notes\n");
 
-      const diff = collectDiff(repoDir, branch, wtPath);
+      const diff = await collectDiff(repoDir, branch, wtPath);
       const copied = copyUntrackedFiles(wtPath, repoDir, diff.untrackedFiles);
 
       expect(copied).toContain("report.md");
@@ -222,7 +222,7 @@ describe("adoption pipeline", () => {
   });
 
   describe("full adoption pipeline", () => {
-    it("end-to-end: tracked changes are merged and worktree cleaned up", () => {
+    it("end-to-end: tracked changes are merged and worktree cleaned up", async () => {
       const branchA = "exmode/test/a";
       const branchB = "exmode/test/b";
       const wtA = createWorktree(repoDir, branchA);
@@ -240,8 +240,10 @@ describe("adoption pipeline", () => {
         execFileSync("git", ["commit", "-m", "B's changes"], { cwd: wtB, stdio: "ignore" });
 
         // Collect diffs
-        const diffA = collectDiff(repoDir, branchA, wtA);
-        const diffB = collectDiff(repoDir, branchB, wtB);
+        const [diffA, diffB] = await Promise.all([
+          collectDiff(repoDir, branchA, wtA),
+          collectDiff(repoDir, branchB, wtB),
+        ]);
         expect(diffA.filesChanged).toBe(1);
         expect(diffB.filesChanged).toBe(1);
 
@@ -259,7 +261,7 @@ describe("adoption pipeline", () => {
       }
     });
 
-    it("end-to-end: untracked files from winner are copied before cleanup", () => {
+    it("end-to-end: untracked files from winner are copied before cleanup", async () => {
       const branchA = "exmode/test/a";
       const wtA = createWorktree(repoDir, branchA);
 
@@ -270,7 +272,7 @@ describe("adoption pipeline", () => {
         writeFileSync(join(wtA, "output", "results.json"), '{"score": 42}\n');
 
         // Collect diff — should see untracked files
-        const diff = collectDiff(repoDir, branchA, wtA);
+        const diff = await collectDiff(repoDir, branchA, wtA);
         expect(diff.untrackedFiles).toContain("research-survey.md");
         expect(diff.untrackedFiles).toContain("output/results.json");
         expect(diff.filesChanged).toBe(2);
