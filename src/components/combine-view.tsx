@@ -7,6 +7,7 @@ import {
   type StreamStats,
 } from "../hooks/use-stream-consumer.js";
 import { TopBorder } from "./split-pane.js";
+import { truncateAnsi } from "../util/ansi.js";
 
 export interface CombineResult {
   stats: StreamStats;
@@ -73,11 +74,11 @@ export function CombineView({ handle, onComplete }: CombineViewProps) {
       >
         {visible.map((line, i) => (
           <Text key={i} color={styleColor(line.style)} dimColor={line.style === "tool"}>
-            {line.text}
+            {truncateAnsi(line.text, contentWidth)}
           </Text>
         ))}
         {partial && !stats.done && (
-          <Text dimColor>{partial}</Text>
+          <Text dimColor wrap="truncate">{partial}</Text>
         )}
       </Box>
     </Box>

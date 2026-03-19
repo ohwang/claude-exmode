@@ -7,6 +7,7 @@ import {
   formatDuration,
   type StreamStats,
 } from "../hooks/use-stream-consumer.js";
+import { truncateAnsi } from "../util/ansi.js";
 
 /** Re-export StreamStats as SessionStats for backward compatibility. */
 export type SessionStats = StreamStats;
@@ -17,34 +18,6 @@ interface SessionStreamProps {
   onDone: () => void;
   /** When true and session is done, enables scroll via j/k/d/u/g/G keys. */
   focused?: boolean;
-}
-
-// eslint-disable-next-line no-control-regex
-const ANSI_RE = /\x1b\[[0-9;]*[a-zA-Z]/g;
-
-/** Strip ANSI escape codes to get visible character count. */
-function stripAnsi(s: string): string {
-  return s.replace(ANSI_RE, "");
-}
-
-/**
- * Truncate a string to `maxVisible` visible characters, preserving ANSI escape
- * sequences and appending a reset + "…" if truncated.
- */
-function truncateAnsi(s: string, maxVisible: number): string {
-  let visible = 0;
-  let i = 0;
-  while (i < s.length && visible < maxVisible) {
-    // Skip ANSI escape sequences (don't count as visible)
-    if (s[i] === "\x1b" && s[i + 1] === "[") {
-      const end = s.indexOf("m", i);
-      if (end !== -1) { i = end + 1; continue; }
-    }
-    visible++;
-    i++;
-  }
-  if (i >= s.length) return s; // no truncation needed
-  return s.slice(0, i) + "\x1b[0m…";
 }
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -97,7 +70,7 @@ export function SessionStream({ handle, onStats, onDone, focused = false }: Sess
         </Text>
       ))}
       {partial && !stats.done && (
-        <Text dimColor wrap="truncate">{partial}</Text>
+        <Text dimColor>{truncateAnsi(partial, contentWidth)}</Text>
       )}
       {!stats.done && (
         <Text dimColor>
@@ -105,9 +78,9 @@ export function SessionStream({ handle, onStats, onDone, focused = false }: Sess
         </Text>
       )}
       {stats.done && !stats.error && (
-        <Text color="green">
-          ✓ {stats.turns} turns | ${stats.cost.toFixed(2)} | {formatDuration(stats.durationMs)}
-          {scrollInfo && <Text dimColor>{scrollInfo}</Text>}
+        <Text>
+          <Text color="green">✓ {stats.turns} turns | ${stats.cost.toFixed(2)} | {formatDuration(stats.durationMs)}</Text>
+          {scrollInfo ? <Text dimColor>{scrollInfo}</Text> : null}
         </Text>
       )}
       {stats.done && stats.error && (

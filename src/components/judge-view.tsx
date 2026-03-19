@@ -6,6 +6,7 @@ import {
   styleColor,
 } from "../hooks/use-stream-consumer.js";
 import { TopBorder } from "./split-pane.js";
+import { truncateAnsi } from "../util/ansi.js";
 
 export interface JudgeResult {
   recommendation: "A" | "B" | null;
@@ -80,11 +81,11 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
       >
         {visible.map((line, i) => (
           <Text key={i} color={styleColor(line.style)} dimColor={line.style === "tool"}>
-            {line.text}
+            {truncateAnsi(line.text, contentWidth)}
           </Text>
         ))}
         {partial && !stats.done && (
-          <Text dimColor>{partial}</Text>
+          <Text dimColor wrap="truncate">{partial}</Text>
         )}
       </Box>
     </Box>

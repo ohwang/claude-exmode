@@ -6,6 +6,7 @@ import type { JudgeResult } from "./judge-view.js";
 import { TopBorder } from "./split-pane.js";
 import { formatDuration } from "../hooks/use-stream-consumer.js";
 import { renderMarkdown } from "../util/markdown.js";
+import { visibleLength, wrapAnsi, truncateAnsi } from "../util/ansi.js";
 
 interface ComparisonProps {
   statsA: SessionStats;
@@ -15,21 +16,14 @@ interface ComparisonProps {
   judgeResult?: JudgeResult | null;
 }
 
+/** ANSI-aware word-wrap: splits text into lines that fit within maxWidth visible characters. */
 function wrapLines(text: string, maxWidth: number): string[] {
   const result: string[] = [];
   for (const line of text.split("\n")) {
-    if (line.length <= maxWidth) {
+    if (visibleLength(line) <= maxWidth) {
       result.push(line);
     } else {
-      // Word wrap
-      let remaining = line;
-      while (remaining.length > maxWidth) {
-        let breakAt = remaining.lastIndexOf(" ", maxWidth);
-        if (breakAt <= 0) breakAt = maxWidth;
-        result.push(remaining.slice(0, breakAt));
-        remaining = remaining.slice(breakAt).trimStart();
-      }
-      if (remaining) result.push(remaining);
+      result.push(...wrapAnsi(line, maxWidth));
     }
   }
   return result;
@@ -257,7 +251,7 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
             overflow="hidden"
           >
             {visibleA.map((line, i) => (
-              <Text key={i}>{line}</Text>
+              <Text key={i}>{truncateAnsi(line, contentWidth)}</Text>
             ))}
           </Box>
         </Box>
@@ -277,7 +271,7 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
             overflow="hidden"
           >
             {visibleB.map((line, i) => (
-              <Text key={i}>{line}</Text>
+              <Text key={i}>{truncateAnsi(line, contentWidth)}</Text>
             ))}
           </Box>
         </Box>
