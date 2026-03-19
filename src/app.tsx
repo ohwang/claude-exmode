@@ -25,6 +25,7 @@ import {
 } from "./agent/fork-session.js";
 import { launchJudgeSession, type JudgeHandle } from "./agent/judge-session.js";
 import { JudgeView, type JudgeResult } from "./components/judge-view.js";
+import { Diagnostic } from "./components/diagnostic.js";
 import type { SessionStats } from "./components/session-stream.js";
 import { registerCleanup } from "./util/signal-cleanup.js";
 import { readFileSync } from "node:fs";
@@ -159,8 +160,19 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
   // Adoption state
   const [adoptionStatus, setAdoptionStatus] = useState<string>("");
 
+  // Diagnostic overlay
+  const [showDiagnostic, setShowDiagnostic] = useState(false);
+
   useInput((input, key) => {
     if (exited) return;
+
+    // Toggle diagnostic overlay from any phase
+    if (input === "D" && !showDiagnostic && phase !== "adopting") {
+      setShowDiagnostic(true);
+      return;
+    }
+    // When diagnostic is open, let the Diagnostic component handle all keys
+    if (showDiagnostic) return;
 
     if (phase === "review") {
       if (key.return) {
@@ -416,42 +428,48 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
 
       {/* Phase content — takes all remaining space */}
       <Box flexDirection="column" flexGrow={1}>
-        {phase === "review" && <PromptReview prompts={prompts} />}
+        {showDiagnostic ? (
+          <Diagnostic marker={marker} onClose={() => setShowDiagnostic(false)} />
+        ) : (
+          <>
+            {phase === "review" && <PromptReview prompts={prompts} />}
 
-        {phase === "executing" && handleA && handleB && (
-          <Execution
-            handleA={handleA}
-            handleB={handleB}
-            onComplete={handleExecutionComplete}
-          />
-        )}
+            {phase === "executing" && handleA && handleB && (
+              <Execution
+                handleA={handleA}
+                handleB={handleB}
+                onComplete={handleExecutionComplete}
+              />
+            )}
 
-        {phase === "comparing" && finalStatsA && finalStatsB && diffA && diffB && (
-          <Comparison
-            statsA={finalStatsA}
-            statsB={finalStatsB}
-            diffA={diffA}
-            diffB={diffB}
-            judgeResult={judgeResult}
-          />
-        )}
+            {phase === "comparing" && finalStatsA && finalStatsB && diffA && diffB && (
+              <Comparison
+                statsA={finalStatsA}
+                statsB={finalStatsB}
+                diffA={diffA}
+                diffB={diffB}
+                judgeResult={judgeResult}
+              />
+            )}
 
-        {phase === "judging" && judgeHandle && (
-          <JudgeView
-            handle={judgeHandle}
-            onComplete={handleJudgeComplete}
-          />
-        )}
+            {phase === "judging" && judgeHandle && (
+              <JudgeView
+                handle={judgeHandle}
+                onComplete={handleJudgeComplete}
+              />
+            )}
 
-        {phase === "adopting" && (
-          <Box>
-            <Text>{adoptionStatus}</Text>
-          </Box>
+            {phase === "adopting" && (
+              <Box>
+                <Text>{adoptionStatus}</Text>
+              </Box>
+            )}
+          </>
         )}
       </Box>
 
-      {/* Bottom bar — shortcuts */}
-      <KeyHint phase={phase} />
+      {/* Bottom bar — shortcuts (hidden when diagnostic is open, it has its own) */}
+      {!showDiagnostic && <KeyHint phase={phase} />}
     </Box>
   );
 }
@@ -492,7 +510,7 @@ export async function runApp(marker: MarkerFile): Promise<string> {
     const zenInk = withFullScreen(
       <ZenEditorApp
         filePath={tmpPath}
-        title={`Editing Approach ${which.toUpperCase()} prompt`}
+        title={`Editing Prompt ${which.toUpperCase()}`}
       />,
     );
     await zenInk.start();

@@ -3,6 +3,9 @@ import { Box, Text, useStdout, useInput } from "ink";
 import type { SessionStats } from "./session-stream.js";
 import type { DiffStats } from "../git/diff.js";
 import type { JudgeResult } from "./judge-view.js";
+import { TopBorder } from "./split-pane.js";
+import { formatDuration } from "../hooks/use-stream-consumer.js";
+import { renderMarkdown } from "../util/markdown.js";
 
 interface ComparisonProps {
   statsA: SessionStats;
@@ -76,8 +79,14 @@ function buildPaneContent(stats: SessionStats, diff: DiffStats, contentWidth: nu
   lines.push("");
   lines.push("── Session output ──");
   if (stats.output) {
-    for (const rawLine of stats.output.split("\n")) {
-      lines.push(...wrapLines(rawLine, contentWidth));
+    try {
+      const rendered = renderMarkdown(stats.output, contentWidth);
+      lines.push(...rendered.split("\n"));
+    } catch {
+      // Fallback to raw text on rendering error
+      for (const rawLine of stats.output.split("\n")) {
+        lines.push(...wrapLines(rawLine, contentWidth));
+      }
     }
   } else {
     lines.push("(no output captured)");
@@ -93,12 +102,13 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
   const paneWidth = Math.floor((width - 1) / 2);
   // border: 2 cols each side = 4 total for border chars
   const contentWidth = paneWidth - 4;
-  // header (1) + title per pane (1) + border top/bottom (2) + bottom bar (1) + judge banner (judge ? 1 : 0) + error banner
+  // header (1) + border top+bottom (2) + bottom bar (1) + judge banner (judge ? 1 : 0) + error banner
+  // title is now embedded in the border top line, so no separate title row
   const errorA = !!statsA.error;
   const errorB = !!statsB.error;
   const bothErrored = errorA && errorB;
   const hasJudge = judgeResult?.done;
-  const headerRows = 1 + 1 + (hasJudge ? 1 : 0) + ((errorA || errorB) ? 1 : 0) + 1;
+  const headerRows = 1 + (hasJudge ? 1 : 0) + ((errorA || errorB) ? 1 : 0) + 1;
   const viewportHeight = Math.max(rows - headerRows - 2, 10); // -2 for border top/bottom
 
   const contentA = buildPaneContent(statsA, diffA, contentWidth);
@@ -192,10 +202,10 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
         <Text color="red">Both sessions errored. Press Esc to abort.</Text>
       )}
       {errorA && !errorB && (
-        <Text color="yellow">Approach A errored — B may be the better pick.</Text>
+        <Text color="yellow">Prompt A errored — B may be the better pick.</Text>
       )}
       {errorB && !errorA && (
-        <Text color="yellow">Approach B errored — A may be the better pick.</Text>
+        <Text color="yellow">Prompt B errored — A may be the better pick.</Text>
       )}
 
       {hasJudge && (
@@ -211,14 +221,17 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
       {/* Panes */}
       <Box flexDirection="row" gap={1} width={width} flexGrow={1}>
         <Box flexDirection="column" width={paneWidth} flexGrow={1}>
-          <Text bold color={errorA ? "red" : "blue"}>
-            {focus === "A" ? "▸ " : "  "}A{errorA ? " ERR" : ""}{scrollInfoA}
-          </Text>
+          <TopBorder
+            title={`${focus === "A" ? "▸ " : ""}Prompt A${errorA ? " ERR" : ""}${scrollInfoA}`}
+            width={paneWidth}
+            color={errorA ? "red" : focus === "A" ? "blue" : "gray"}
+          />
           <Box
             flexDirection="column"
             borderStyle="round"
+            borderTop={false}
             borderColor={errorA ? "red" : focus === "A" ? "blue" : "gray"}
-            height={viewportHeight + 2}
+            height={viewportHeight + 1}
             overflow="hidden"
           >
             {visibleA.map((line, i) => (
@@ -228,14 +241,17 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
         </Box>
 
         <Box flexDirection="column" width={paneWidth} flexGrow={1}>
-          <Text bold color={errorB ? "red" : "green"}>
-            {focus === "B" ? "▸ " : "  "}B{errorB ? " ERR" : ""}{scrollInfoB}
-          </Text>
+          <TopBorder
+            title={`${focus === "B" ? "▸ " : ""}Prompt B${errorB ? " ERR" : ""}${scrollInfoB}`}
+            width={paneWidth}
+            color={errorB ? "red" : focus === "B" ? "green" : "gray"}
+          />
           <Box
             flexDirection="column"
             borderStyle="round"
+            borderTop={false}
             borderColor={errorB ? "red" : focus === "B" ? "green" : "gray"}
-            height={viewportHeight + 2}
+            height={viewportHeight + 1}
             overflow="hidden"
           >
             {visibleB.map((line, i) => (
@@ -246,11 +262,4 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
       </Box>
     </Box>
   );
-}
-
-function formatDuration(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  return `${m}m ${s % 60}s`;
 }

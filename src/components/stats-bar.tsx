@@ -1,6 +1,7 @@
 import React from "react";
 import { Box, Text } from "ink";
 import type { SessionStats } from "./session-stream.js";
+import { formatDuration } from "../hooks/use-stream-consumer.js";
 
 interface StatsBarProps {
   a: SessionStats | null;
@@ -31,11 +32,4 @@ function formatStats(s: SessionStats): string {
       : " [DONE]"
     : "";
   return `${s.turns} turns | ${dur}${cost}${status}`;
-}
-
-function formatDuration(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  return `${m}m ${s % 60}s`;
 }

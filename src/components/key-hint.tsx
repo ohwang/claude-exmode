@@ -8,9 +8,13 @@ const hints: Record<Phase, Array<{ key: string; label: string }>> = {
     { key: "e", label: "Edit A" },
     { key: "E", label: "Edit B" },
     { key: "Enter", label: "Execute" },
+    { key: "D", label: "Diagnostic" },
     { key: "Esc", label: "Abort" },
   ],
   executing: [
+    { key: "j/k", label: "Scroll" },
+    { key: "h/l", label: "Focus" },
+    { key: "D", label: "Diagnostic" },
     { key: "Ctrl+C", label: "Interrupt" },
   ],
   comparing: [
@@ -20,10 +24,14 @@ const hints: Record<Phase, Array<{ key: string; label: string }>> = {
     { key: "j/k", label: "Scroll" },
     { key: "d/u", label: "Page" },
     { key: "h/l", label: "Focus" },
+    { key: "D", label: "Diagnostic" },
     { key: "Esc", label: "Abort" },
   ],
   judging: [
+    { key: "j/k", label: "Scroll" },
+    { key: "d/u", label: "Page" },
     { key: "Enter", label: "Back to comparison" },
+    { key: "D", label: "Diagnostic" },
     { key: "Ctrl+C", label: "Interrupt" },
   ],
   adopting: [],

@@ -9,8 +9,8 @@ interface PromptReviewProps {
 export function PromptReview({ prompts }: PromptReviewProps) {
   return (
     <SplitPane
-      leftTitle="Approach A"
-      rightTitle="Approach B"
+      leftTitle="Prompt A"
+      rightTitle="Prompt B"
       leftBorderColor="blue"
       rightBorderColor="green"
       left={<Text wrap="wrap">{prompts.a}</Text>}

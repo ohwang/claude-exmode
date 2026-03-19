@@ -61,15 +61,13 @@ export function extractDisplay(msg: SDKMessage): DisplayLine[] {
     return [{ text: m.summary, style: "summary" }];
   }
 
-  // Assistant message — show text, compact tool references
+  // Assistant message — only extract tool references.
+  // Text blocks are skipped because includePartialMessages streams them
+  // via stream_event deltas; emitting them again here would duplicate output.
   if (msg.type === "assistant") {
     const lines: DisplayLine[] = [];
     for (const block of msg.message.content) {
-      if (block.type === "text" && block.text.trim()) {
-        lines.push({ text: block.text, style: "text" });
-      }
       if (block.type === "tool_use") {
-        // Show a brief note about what tool is being used
         const toolName = block.name ?? "tool";
         lines.push({ text: `[${toolName}]`, style: "tool" });
       }

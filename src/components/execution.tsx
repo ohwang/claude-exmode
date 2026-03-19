@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from "react";
-import { Box } from "ink";
+import { Box, useInput } from "ink";
 import { SplitPane } from "./split-pane.js";
 import { SessionStream, type SessionStats } from "./session-stream.js";
 import { StatsBar } from "./stats-bar.js";
@@ -16,23 +16,10 @@ export function Execution({ handleA, handleB, onComplete }: ExecutionProps) {
   const [statsB, setStatsB] = useState<SessionStats | null>(null);
   const [doneA, setDoneA] = useState(false);
   const [doneB, setDoneB] = useState(false);
+  const [focus, setFocus] = useState<"A" | "B">("A");
 
   const handleDoneA = useCallback(() => setDoneA(true), []);
   const handleDoneB = useCallback(() => setDoneB(true), []);
-
-  // Check if both are done (via refs to avoid stale closure)
-  const checkComplete = useCallback(
-    (which: "a" | "b", stats: SessionStats) => {
-      if (which === "a") {
-        setStatsA(stats);
-        if (doneB && statsB) onComplete(stats, statsB);
-      } else {
-        setStatsB(stats);
-        if (doneA && statsA) onComplete(statsA, stats);
-      }
-    },
-    [doneA, doneB, statsA, statsB, onComplete],
-  );
 
   // Use a simpler completion check via effect on done flags
   React.useEffect(() => {
@@ -41,16 +28,28 @@ export function Execution({ handleA, handleB, onComplete }: ExecutionProps) {
     }
   }, [doneA, doneB, statsA, statsB, onComplete]);
 
+  // Focus switching — active once at least one session is done
+  useInput((input, key) => {
+    if (input === "h" || key.leftArrow) setFocus("A");
+    if (input === "l" || key.rightArrow) setFocus("B");
+    if (input === "\t") setFocus((f) => (f === "A" ? "B" : "A"));
+  }, { isActive: doneA || doneB });
+
+  const scrollActive = doneA || doneB;
+
   return (
     <Box flexDirection="column" flexGrow={1}>
       <SplitPane
-        leftTitle="Approach A"
-        rightTitle="Approach B"
+        leftTitle={scrollActive && doneA ? `${focus === "A" ? "▸ " : ""}Prompt A` : "Prompt A"}
+        rightTitle={scrollActive && doneB ? `${focus === "B" ? "▸ " : ""}Prompt B` : "Prompt B"}
+        leftBorderColor={scrollActive && focus !== "A" ? "gray" : "blue"}
+        rightBorderColor={scrollActive && focus !== "B" ? "gray" : "green"}
         left={
           <SessionStream
             handle={handleA}
             onStats={setStatsA}
             onDone={handleDoneA}
+            focused={focus === "A"}
           />
         }
         right={
@@ -58,6 +57,7 @@ export function Execution({ handleA, handleB, onComplete }: ExecutionProps) {
             handle={handleB}
             onStats={setStatsB}
             onDone={handleDoneB}
+            focused={focus === "B"}
           />
         }
       />

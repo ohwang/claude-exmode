@@ -10,6 +10,19 @@ interface SplitPaneProps {
   rightBorderColor?: string;
 }
 
+export function TopBorder({ title, width, color }: { title: string; width: number; color: string }) {
+  // ╭─ Title ──────────╮
+  const prefix = "╭─ ";
+  const suffix = "╮";
+  const afterTitle = " ";
+  const fillLen = Math.max(0, width - prefix.length - title.length - afterTitle.length - suffix.length);
+  return (
+    <Text color={color}>
+      {prefix}<Text bold>{title}</Text>{afterTitle}{"─".repeat(fillLen)}{suffix}
+    </Text>
+  );
+}
+
 export function SplitPane({
   left,
   right,
@@ -25,14 +38,11 @@ export function SplitPane({
   return (
     <Box flexDirection="row" gap={1} flexGrow={1} width={width}>
       <Box flexDirection="column" width={paneWidth} flexGrow={1}>
-        {leftTitle && (
-          <Text bold color={leftBorderColor}>
-            {leftTitle}
-          </Text>
-        )}
+        {leftTitle && <TopBorder title={leftTitle} width={paneWidth} color={leftBorderColor} />}
         <Box
           flexDirection="column"
           borderStyle="round"
+          borderTop={!leftTitle}
           borderColor={leftBorderColor}
           flexGrow={1}
           overflow="hidden"
@@ -41,14 +51,11 @@ export function SplitPane({
         </Box>
       </Box>
       <Box flexDirection="column" width={paneWidth} flexGrow={1}>
-        {rightTitle && (
-          <Text bold color={rightBorderColor}>
-            {rightTitle}
-          </Text>
-        )}
+        {rightTitle && <TopBorder title={rightTitle} width={paneWidth} color={rightBorderColor} />}
         <Box
           flexDirection="column"
           borderStyle="round"
+          borderTop={!rightTitle}
           borderColor={rightBorderColor}
           flexGrow={1}
           overflow="hidden"
