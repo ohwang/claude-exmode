@@ -374,6 +374,14 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Clamp scroll when content or viewport changes (e.g. on resize)
+  const maxScrollForClamp = Math.max(0, lines.length - visibleLines);
+  useEffect(() => {
+    if (scroll != null) {
+      setScroll((s) => s != null ? Math.min(s, maxScrollForClamp) : s);
+    }
+  }, [maxScrollForClamp]);
+
   // Scroll — only active when focused and done
   useInput((input, key) => {
     const maxSc = Math.max(0, lines.length - visibleLines);

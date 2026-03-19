@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Box, Text, useStdout } from "ink";
+import { Box, Text } from "ink";
 import type { SessionHandle } from "../agent/fork-session.js";
 import {
   useStreamConsumer,
@@ -8,6 +8,7 @@ import {
   type StreamStats,
 } from "../hooks/use-stream-consumer.js";
 import { truncateAnsi } from "../util/ansi.js";
+import { useTerminalSize } from "../hooks/use-terminal-size.js";
 
 /** Re-export StreamStats as SessionStats for backward compatibility. */
 export type SessionStats = StreamStats;
@@ -39,8 +40,7 @@ function toolLabel(name: string): string {
 }
 
 export function SessionStream({ handle, onStats, onDone, focused = false }: SessionStreamProps) {
-  const { stdout } = useStdout();
-  const termWidth = stdout?.columns ?? 120;
+  const { width: termWidth } = useTerminalSize();
   // Each pane is half the terminal minus gap; content is inside border (2 chars each side)
   const contentWidth = Math.floor((termWidth - 1) / 2) - 4;
 

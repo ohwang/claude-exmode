@@ -1,6 +1,7 @@
 import React from "react";
-import { Box, Text, useStdout } from "ink";
+import { Box, Text } from "ink";
 import { visibleLength } from "../util/ansi.js";
+import { useTerminalSize } from "../hooks/use-terminal-size.js";
 
 interface SplitPaneProps {
   left: React.ReactNode;
@@ -32,8 +33,7 @@ export function SplitPane({
   leftBorderColor = "blue",
   rightBorderColor = "green",
 }: SplitPaneProps) {
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
+  const { width } = useTerminalSize();
   const paneWidth = Math.floor((width - 1) / 2);
 
   return (

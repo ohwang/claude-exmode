@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Box, Text, useStdout, useInput } from "ink";
+import { Box, Text, useInput } from "ink";
 import type { SessionStats } from "./session-stream.js";
 import type { DiffStats } from "../git/diff.js";
 import type { JudgeResult } from "./judge-view.js";
@@ -7,6 +7,7 @@ import { TopBorder } from "./split-pane.js";
 import { formatDuration } from "../hooks/use-stream-consumer.js";
 import { renderMarkdown } from "../util/markdown.js";
 import { visibleLength, wrapAnsi, truncateAnsi } from "../util/ansi.js";
+import { useTerminalSize } from "../hooks/use-terminal-size.js";
 
 interface ComparisonProps {
   statsA: SessionStats;
@@ -103,9 +104,7 @@ function buildPaneContent(stats: SessionStats, diff: DiffStats, contentWidth: nu
 }
 
 export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: ComparisonProps) {
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
-  const rows = stdout?.rows ?? 40;
+  const { width, height: rows } = useTerminalSize();
   const paneWidth = Math.floor((width - 1) / 2);
   // border: 2 cols each side = 4 total for border chars
   const contentWidth = paneWidth - 4;
@@ -138,6 +137,12 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
   paneWidthRef.current = paneWidth;
 
   const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
+
+  // Clamp scroll positions when viewport or content changes (e.g. on resize)
+  useEffect(() => {
+    setScrollA((s) => clamp(s, maxScrollA));
+    setScrollB((s) => clamp(s, maxScrollB));
+  }, [maxScrollA, maxScrollB]);
 
   // Enable SGR mouse reporting — runs once on mount
   useEffect(() => {

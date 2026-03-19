@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Box, Text, useStdout, useInput } from "ink";
+import { Box, Text, useInput } from "ink";
 import type { CombineHandle } from "../agent/combine-session.js";
 import {
   useStreamConsumer,
@@ -8,6 +8,7 @@ import {
 } from "../hooks/use-stream-consumer.js";
 import { TopBorder } from "./split-pane.js";
 import { truncateAnsi } from "../util/ansi.js";
+import { useTerminalSize } from "../hooks/use-terminal-size.js";
 
 export interface CombineResult {
   stats: StreamStats;
@@ -21,9 +22,7 @@ interface CombineViewProps {
 }
 
 export function CombineView({ handle, onComplete }: CombineViewProps) {
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
-  const rows = stdout?.rows ?? 40;
+  const { width, height: rows } = useTerminalSize();
   const viewportHeight = Math.max(rows - 2, 10);
   const contentWidth = width - 4;
 

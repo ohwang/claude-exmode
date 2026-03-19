@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef } from "react";
-import { Box, Text, useApp, useInput, useStdout } from "ink";
+import { Box, Text, useApp, useInput } from "ink";
 import { withFullScreen } from "fullscreen-ink";
 import { NeovimEditor } from "neovim-ink";
 import type { MarkerFile } from "./marker/protocol.js";
@@ -19,6 +19,7 @@ import { collectDiff, type DiffStats } from "./git/diff.js";
 import { mergeWinner } from "./git/merge.js";
 import { copyUntrackedFiles } from "./git/copy-untracked.js";
 import { commitWorktreeChanges } from "./git/commit-worktree.js";
+import { useTerminalSize } from "./hooks/use-terminal-size.js";
 import { buildSummary } from "./summary/builder.js";
 import {
   launchForkedSession,
@@ -45,9 +46,7 @@ function EditorApp({
   filePath: string;
 }) {
   const { exit } = useApp();
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
-  const height = stdout?.rows ?? 40;
+  const { width, height } = useTerminalSize();
 
   return (
     <Box flexDirection="column" width={width} height={height}>
@@ -75,9 +74,7 @@ function ZenEditorApp({
   title: string;
 }) {
   const { exit } = useApp();
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
-  const height = stdout?.rows ?? 40;
+  const { width, height } = useTerminalSize();
 
   const borderOverhead = 2;
   const editorWidth = Math.floor(width * 0.75);

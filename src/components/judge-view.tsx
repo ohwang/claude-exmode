@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Box, Text, useStdout, useInput } from "ink";
+import { Box, Text, useInput } from "ink";
 import type { JudgeHandle } from "../agent/judge-session.js";
 import {
   useStreamConsumer,
@@ -7,6 +7,7 @@ import {
 } from "../hooks/use-stream-consumer.js";
 import { TopBorder } from "./split-pane.js";
 import { truncateAnsi } from "../util/ansi.js";
+import { useTerminalSize } from "../hooks/use-terminal-size.js";
 
 export interface JudgeResult {
   recommendation: "A" | "B" | null;
@@ -21,9 +22,7 @@ interface JudgeViewProps {
 }
 
 export function JudgeView({ handle, onComplete }: JudgeViewProps) {
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
-  const rows = stdout?.rows ?? 40;
+  const { width, height: rows } = useTerminalSize();
   // -2: top border (1) + bottom border (1), rendered outside the Box
   const viewportHeight = Math.max(rows - 2, 10);
 

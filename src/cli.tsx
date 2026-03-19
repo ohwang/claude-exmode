@@ -12,7 +12,8 @@ import React from "react";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { Box, Text, useApp, useStdout } from "ink";
+import { Box, Text, useApp } from "ink";
+import { useTerminalSize } from "./hooks/use-terminal-size.js";
 import { withFullScreen } from "fullscreen-ink";
 import { NeovimEditor } from "neovim-ink";
 import { runApp, runEditor } from "./app.js";
@@ -62,9 +63,7 @@ if (command === "zen-edit") {
 
   function ZenEditor({ filePath }: { filePath: string }) {
     const { exit } = useApp();
-    const { stdout } = useStdout();
-    const width = stdout?.columns ?? 120;
-    const height = stdout?.rows ?? 40;
+    const { width, height } = useTerminalSize();
 
     const borderOverhead = 2;
     const editorWidth = Math.floor(width * 0.75);

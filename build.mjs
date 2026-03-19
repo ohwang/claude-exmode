@@ -27,7 +27,7 @@ const shared = {
   platform: "node",
   target: "node20",
   format: "esm",
-  external: ["react", "ink", "fullscreen-ink"],
+  external: ["react", "ink", "fullscreen-ink", "neovim-ink"],
   plugins: [stubDevtools],
   sourcemap: true,
   logLevel: "info",

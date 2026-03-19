@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { Box, Text, useStdout, useInput } from "ink";
+import React, { useState, useEffect } from "react";
+import { Box, Text, useInput } from "ink";
+import { useTerminalSize } from "../hooks/use-terminal-size.js";
 import type { MarkerFile } from "../marker/protocol.js";
 import { log } from "../util/logger.js";
 import { execSync } from "node:child_process";
@@ -135,21 +136,25 @@ function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
 }
 
 export function Diagnostic({ marker, onClose }: DiagnosticProps) {
-  const { stdout } = useStdout();
-  const width = stdout?.columns ?? 120;
-  const rows = stdout?.rows ?? 40;
+  const { width, height: rows } = useTerminalSize();
   const viewportHeight = rows - 4; // title + border + bottom hint
 
   const content = buildDiagnosticLines(marker, width);
   const [scroll, setScroll] = useState(0);
   const maxScroll = Math.max(0, content.length - viewportHeight);
-  const clamp = (v: number) => Math.max(0, Math.min(v, maxScroll));
+
+  // Clamp scroll when viewport changes (e.g. on resize)
+  useEffect(() => {
+    setScroll((s) => Math.max(0, Math.min(s, maxScroll)));
+  }, [maxScroll]);
 
   useInput((input, key) => {
     if (input === "D" || key.escape) {
       onClose();
       return;
     }
+    // Use fresh maxScroll inside callback to avoid stale closure
+    const clamp = (v: number) => Math.max(0, Math.min(v, maxScroll));
     if (input === "j" || key.downArrow) setScroll((s) => clamp(s + 3));
     if (input === "k" || key.upArrow) setScroll((s) => clamp(s - 3));
     if (input === "d") setScroll((s) => clamp(s + viewportHeight));
