@@ -9,6 +9,7 @@ import { collectDiff } from "../diff.js";
 import { mergeWinner } from "../merge.js";
 import { copyUntrackedFiles } from "../copy-untracked.js";
 import { createTempCommit, resetTempCommit } from "../temp-commit.js";
+import { commitWorktreeChanges } from "../commit-worktree.js";
 
 /** Creates a temp git repo with an initial commit. */
 function createTestRepo(): string {
@@ -296,6 +297,56 @@ describe("adoption pipeline", () => {
         try { cleanupWorktree(repoDir, wtA, branchA); } catch {}
         try { rmSync(join(repoDir, "research-survey.md")); } catch {}
         try { rmSync(join(repoDir, "output"), { recursive: true }); } catch {}
+      }
+    });
+
+    it("end-to-end: dirty worktree changes are committed before merge", async () => {
+      const branchA = "exmode/test/a";
+      const wtA = createWorktree(repoDir, branchA);
+
+      try {
+        // Session A modifies tracked files WITHOUT committing (dirty files)
+        writeFileSync(join(wtA, "initial.txt"), "dirty change from session\n");
+        // Session A also creates an untracked file
+        writeFileSync(join(wtA, "new-hook.ts"), "export const hook = true;\n");
+
+        // Before fix: dirty files would be lost. After fix: commitWorktreeChanges saves them.
+        const committed = commitWorktreeChanges(wtA);
+        expect(committed).toBe(true);
+
+        // Now merge should pick up the committed changes
+        const merge = mergeWinner(repoDir, branchA, "A");
+        expect(merge.success).toBe(true);
+
+        // Verify both dirty and untracked files landed in the main repo
+        expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("dirty change from session\n");
+        expect(readFileSync(join(repoDir, "new-hook.ts"), "utf-8")).toBe("export const hook = true;\n");
+      } finally {
+        cleanupWorktree(repoDir, wtA, branchA);
+        try { rmSync(join(repoDir, "new-hook.ts")); } catch {}
+      }
+    });
+
+    it("end-to-end: commitWorktreeChanges is no-op when all changes are already committed", () => {
+      const branchA = "exmode/test/a";
+      const wtA = createWorktree(repoDir, branchA);
+
+      try {
+        // Session A commits its own changes (well-behaved session)
+        writeFileSync(join(wtA, "initial.txt"), "committed change\n");
+        execFileSync("git", ["add", "."], { cwd: wtA, stdio: "ignore" });
+        execFileSync("git", ["commit", "-m", "session commit"], { cwd: wtA, stdio: "ignore" });
+
+        // commitWorktreeChanges should return false (nothing to commit)
+        const committed = commitWorktreeChanges(wtA);
+        expect(committed).toBe(false);
+
+        // Merge still works
+        const merge = mergeWinner(repoDir, branchA, "A");
+        expect(merge.success).toBe(true);
+        expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("committed change\n");
+      } finally {
+        cleanupWorktree(repoDir, wtA, branchA);
       }
     });
 

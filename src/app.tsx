@@ -18,6 +18,7 @@ import {
 import { collectDiff, type DiffStats } from "./git/diff.js";
 import { mergeWinner } from "./git/merge.js";
 import { copyUntrackedFiles } from "./git/copy-untracked.js";
+import { commitWorktreeChanges } from "./git/commit-worktree.js";
 import { buildSummary } from "./summary/builder.js";
 import {
   launchForkedSession,
@@ -448,9 +449,14 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     const winnerPath = winner === "A" ? pair.a.path : pair.b.path;
     const winnerDiff = winner === "A" ? diffA : diffB;
 
+    // Commit any uncommitted changes in the worktree so git merge picks them up.
+    // Without this, dirty files (edited but not committed by the session) are lost.
+    commitWorktreeChanges(winnerPath);
+
     const merge = mergeWinner(marker.project_dir, winnerBranch, winner);
 
     // Copy untracked files from winner worktree before cleanup destroys them
+    // (safety net — commitWorktreeChanges should have staged+committed these too)
     if (winnerDiff.untrackedFiles.length > 0) {
       setAdoptionStatus("Copying untracked files...");
       copyUntrackedFiles(winnerPath, marker.project_dir, winnerDiff.untrackedFiles);
