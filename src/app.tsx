@@ -514,53 +514,56 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
         <Text dimColor>({marker.parent_session_id.slice(0, 8)})</Text>
       </Box>
 
-      {/* Phase content — takes all remaining space */}
+      {/* Phase content — takes all remaining space.
+         Use display="none" instead of conditional rendering so that
+         components (especially Execution with its stream consumers)
+         stay mounted when the diagnostic overlay is shown. */}
       <Box flexDirection="column" flexGrow={1}>
-        {showDiagnostic ? (
+        {showDiagnostic && (
           <Diagnostic marker={marker} onClose={() => setShowDiagnostic(false)} />
-        ) : (
-          <>
-            {phase === "review" && <PromptReview prompts={prompts} />}
-
-            {phase === "executing" && handleA && handleB && (
-              <Execution
-                handleA={handleA}
-                handleB={handleB}
-                onComplete={handleExecutionComplete}
-              />
-            )}
-
-            {phase === "comparing" && finalStatsA && finalStatsB && diffA && diffB && (
-              <Comparison
-                statsA={finalStatsA}
-                statsB={finalStatsB}
-                diffA={diffA}
-                diffB={diffB}
-                judgeResult={judgeResult}
-              />
-            )}
-
-            {phase === "judging" && judgeHandle && (
-              <JudgeView
-                handle={judgeHandle}
-                onComplete={handleJudgeComplete}
-              />
-            )}
-
-            {phase === "combining" && combineHandle && (
-              <CombineView
-                handle={combineHandle}
-                onComplete={handleCombineComplete}
-              />
-            )}
-
-            {phase === "adopting" && (
-              <Box>
-                <Text>{adoptionStatus}</Text>
-              </Box>
-            )}
-          </>
         )}
+
+        <Box display={showDiagnostic ? "none" : "flex"} flexDirection="column" flexGrow={1}>
+          {phase === "review" && <PromptReview prompts={prompts} />}
+
+          {phase === "executing" && handleA && handleB && (
+            <Execution
+              handleA={handleA}
+              handleB={handleB}
+              onComplete={handleExecutionComplete}
+            />
+          )}
+
+          {phase === "comparing" && finalStatsA && finalStatsB && diffA && diffB && (
+            <Comparison
+              statsA={finalStatsA}
+              statsB={finalStatsB}
+              diffA={diffA}
+              diffB={diffB}
+              judgeResult={judgeResult}
+            />
+          )}
+
+          {phase === "judging" && judgeHandle && (
+            <JudgeView
+              handle={judgeHandle}
+              onComplete={handleJudgeComplete}
+            />
+          )}
+
+          {phase === "combining" && combineHandle && (
+            <CombineView
+              handle={combineHandle}
+              onComplete={handleCombineComplete}
+            />
+          )}
+
+          {phase === "adopting" && (
+            <Box>
+              <Text>{adoptionStatus}</Text>
+            </Box>
+          )}
+        </Box>
       </Box>
 
       {/* Bottom bar — shortcuts (hidden when diagnostic is open, it has its own) */}
