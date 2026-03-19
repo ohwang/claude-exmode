@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 const LOG_DIR = join(homedir(), ".claude-exmode", "logs");
 const LOG_FILE = join(LOG_DIR, "exmode.log");

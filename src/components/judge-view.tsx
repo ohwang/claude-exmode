@@ -1,13 +1,10 @@
-import React, { useState, useEffect } from "react";
 import { Box, Text, useInput } from "ink";
+import { useEffect, useState } from "react";
 import type { JudgeHandle } from "../agent/judge-session.js";
-import {
-  useStreamConsumer,
-  styleColor,
-} from "../hooks/use-stream-consumer.js";
-import { TopBorder } from "./split-pane.js";
-import { truncateAnsi } from "../util/ansi.js";
+import { styleColor, useStreamConsumer } from "../hooks/use-stream-consumer.js";
 import { useTerminalSize } from "../hooks/use-terminal-size.js";
+import { truncateAnsi } from "../util/ansi.js";
+import { TopBorder } from "./split-pane.js";
 
 export interface JudgeResult {
   recommendation: "A" | "B" | null;
@@ -50,7 +47,7 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
   }, [stats.done, stats.output, stats.error]);
 
   // Enter to dismiss
-  useInput((input, key) => {
+  useInput((_input, key) => {
     if (pendingResult && key.return) {
       onComplete(pendingResult);
     }
@@ -84,7 +81,9 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
           </Text>
         ))}
         {partial && !stats.done && (
-          <Text dimColor wrap="truncate">{partial}</Text>
+          <Text dimColor wrap="truncate">
+            {partial}
+          </Text>
         )}
       </Box>
     </Box>

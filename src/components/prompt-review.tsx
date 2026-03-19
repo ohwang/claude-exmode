@@ -1,4 +1,3 @@
-import React from "react";
 import { Text } from "ink";
 import { SplitPane } from "./split-pane.js";
 

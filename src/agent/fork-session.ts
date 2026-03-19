@@ -1,4 +1,4 @@
-import { query, type Query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { type Query, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { log } from "../util/logger.js";
 
 export interface ForkConfig {
@@ -19,7 +19,9 @@ export interface SessionHandle {
  * Returns the Query handle for streaming events and interruption.
  */
 export function launchForkedSession(config: ForkConfig): SessionHandle {
-  log.info(`launchForkedSession: label=${config.label}, projectDir=${config.projectDir}, worktree=${config.worktreePath}`);
+  log.info(
+    `launchForkedSession: label=${config.label}, projectDir=${config.projectDir}, worktree=${config.worktreePath}`,
+  );
   log.info(`launchForkedSession: resuming session ${config.parentSessionId}, forkSession=true`);
   log.debug(`launchForkedSession: prompt=${config.prompt.slice(0, 200)}...`);
 
@@ -54,7 +56,7 @@ export interface DisplayLine {
 
 /** Truncate a string to maxLen, appending "…" if truncated. */
 function truncate(s: string, maxLen: number): string {
-  return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
 }
 
 /** Extract displayable lines from an SDKMessage, mimicking Claude Code's output style. */
@@ -85,10 +87,7 @@ export function extractDisplay(msg: SDKMessage): DisplayLine[] {
   // Streaming text deltas
   if (msg.type === "stream_event") {
     const event = (msg as any).event;
-    if (
-      event?.type === "content_block_delta" &&
-      event.delta?.type === "text_delta"
-    ) {
+    if (event?.type === "content_block_delta" && event.delta?.type === "text_delta") {
       return [{ text: event.delta.text, style: "text" }];
     }
   }
@@ -111,8 +110,6 @@ export function extractDisplay(msg: SDKMessage): DisplayLine[] {
 }
 
 /** Check if a message is a result (session completed). */
-export function isResult(
-  msg: SDKMessage,
-): msg is SDKMessage & { type: "result" } {
+export function isResult(msg: SDKMessage): msg is SDKMessage & { type: "result" } {
   return msg.type === "result";
 }

@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Box, Text, useInput } from "ink";
-import type { SessionStats } from "./session-stream.js";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DiffStats } from "../git/diff.js";
-import type { JudgeResult } from "./judge-view.js";
-import { TopBorder } from "./split-pane.js";
+import { useTerminalSize } from "../hooks/use-terminal-size.js";
+import { truncateAnsi, visibleLength, wrapAnsi } from "../util/ansi.js";
 import { formatDuration } from "../util/format.js";
 import { renderMarkdown } from "../util/markdown.js";
-import { visibleLength, wrapAnsi, truncateAnsi } from "../util/ansi.js";
-import { useTerminalSize } from "../hooks/use-terminal-size.js";
+import type { JudgeResult } from "./judge-view.js";
+import type { SessionStats } from "./session-stream.js";
+import { TopBorder } from "./split-pane.js";
 
 interface ComparisonProps {
   statsA: SessionStats;
@@ -38,13 +38,16 @@ function buildPaneContent(stats: SessionStats, diff: DiffStats, contentWidth: nu
     lines.push("✗ ERROR");
     lines.push(...wrapLines(`  ${stats.error}`, contentWidth));
   } else if (stats.done) {
-    lines.push(`✓ Done — ${stats.turns} turns | $${stats.cost.toFixed(2)} | ${formatDuration(stats.durationMs)}`);
+    lines.push(
+      `✓ Done — ${stats.turns} turns | $${stats.cost.toFixed(2)} | ${formatDuration(stats.durationMs)}`,
+    );
   } else {
     lines.push(`… ${stats.turns} turns | ${formatDuration(stats.durationMs)}`);
   }
 
   // --- File changes ---
-  const trackedCount = diff.filesChanged - diff.untrackedFiles.length - (diff.dirtyFiles?.length ?? 0);
+  const trackedCount =
+    diff.filesChanged - diff.untrackedFiles.length - (diff.dirtyFiles?.length ?? 0);
   if (diff.filesChanged > 0) {
     let fileLine = `  ${diff.filesChanged} file${diff.filesChanged !== 1 ? "s" : ""} changed (+${diff.insertions}/-${diff.deletions})`;
     if (diff.untrackedFiles.length > 0) {
@@ -114,12 +117,18 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
   const errorB = !!statsB.error;
   const bothErrored = errorA && errorB;
   const hasJudge = judgeResult?.done;
-  const headerRows = 1 + (hasJudge ? 1 : 0) + ((errorA || errorB) ? 1 : 0) + 1;
+  const headerRows = 1 + (hasJudge ? 1 : 0) + (errorA || errorB ? 1 : 0) + 1;
   const viewportHeight = Math.max(rows - headerRows - 2, 10); // -2 for border top/bottom
 
   // Memoize expensive markdown rendering — only recompute when inputs change
-  const contentA = useMemo(() => buildPaneContent(statsA, diffA, contentWidth), [statsA, diffA, contentWidth]);
-  const contentB = useMemo(() => buildPaneContent(statsB, diffB, contentWidth), [statsB, diffB, contentWidth]);
+  const contentA = useMemo(
+    () => buildPaneContent(statsA, diffA, contentWidth),
+    [statsA, diffA, contentWidth],
+  );
+  const contentB = useMemo(
+    () => buildPaneContent(statsB, diffB, contentWidth),
+    [statsB, diffB, contentWidth],
+  );
 
   const [focus, setFocus] = useState<"A" | "B">("A");
   const [scrollA, setScrollA] = useState(0);
@@ -142,7 +151,7 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
   useEffect(() => {
     setScrollA((s) => clamp(s, maxScrollA));
     setScrollB((s) => clamp(s, maxScrollB));
-  }, [maxScrollA, maxScrollB]);
+  }, [maxScrollA, maxScrollB, clamp]);
 
   // Enable SGR mouse reporting — runs once on mount
   useEffect(() => {
@@ -187,7 +196,7 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
     return () => {
       process.stdin.removeListener("data", handleData);
     };
-  }, []);
+  }, [clamp]);
 
   // Keyboard
   useInput((input, key) => {
@@ -209,19 +218,19 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
   const visibleA = contentA.slice(scrollA, scrollA + viewportHeight);
   const visibleB = contentB.slice(scrollB, scrollB + viewportHeight);
 
-  const scrollInfoA = contentA.length > viewportHeight
-    ? ` ${scrollA + 1}-${Math.min(scrollA + viewportHeight, contentA.length)}/${contentA.length}`
-    : "";
-  const scrollInfoB = contentB.length > viewportHeight
-    ? ` ${scrollB + 1}-${Math.min(scrollB + viewportHeight, contentB.length)}/${contentB.length}`
-    : "";
+  const scrollInfoA =
+    contentA.length > viewportHeight
+      ? ` ${scrollA + 1}-${Math.min(scrollA + viewportHeight, contentA.length)}/${contentA.length}`
+      : "";
+  const scrollInfoB =
+    contentB.length > viewportHeight
+      ? ` ${scrollB + 1}-${Math.min(scrollB + viewportHeight, contentB.length)}/${contentB.length}`
+      : "";
 
   return (
     <Box flexDirection="column" flexGrow={1}>
       {/* Error/judge banners — only when relevant */}
-      {bothErrored && (
-        <Text color="red">Both sessions errored. Press Esc to abort.</Text>
-      )}
+      {bothErrored && <Text color="red">Both sessions errored. Press Esc to abort.</Text>}
       {errorA && !errorB && (
         <Text color="yellow">Prompt A errored — B may be the better pick.</Text>
       )}
@@ -229,15 +238,18 @@ export function Comparison({ statsA, statsB, diffA, diffB, judgeResult }: Compar
         <Text color="yellow">Prompt B errored — A may be the better pick.</Text>
       )}
 
-      {hasJudge && (
-        judgeResult!.error ? (
+      {hasJudge &&
+        (judgeResult!.error ? (
           <Text color="red">AI Judge errored: {judgeResult!.error}</Text>
         ) : judgeResult!.recommendation ? (
-          <Text><Text bold color="magenta">AI Judge recommends: {judgeResult!.recommendation}</Text></Text>
+          <Text>
+            <Text bold color="magenta">
+              AI Judge recommends: {judgeResult!.recommendation}
+            </Text>
+          </Text>
         ) : (
           <Text color="magenta">AI Judge: no clear recommendation</Text>
-        )
-      )}
+        ))}
 
       {/* Panes */}
       <Box flexDirection="row" gap={1} width={width} flexGrow={1}>

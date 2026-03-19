@@ -1,9 +1,9 @@
-import React, { useState, useCallback } from "react";
 import { Box, useInput } from "ink";
-import { SplitPane } from "./split-pane.js";
-import { SessionStream, type SessionStats } from "./session-stream.js";
-import { StatsBar } from "./stats-bar.js";
+import React, { useCallback, useState } from "react";
 import type { SessionHandle } from "../agent/fork-session.js";
+import { type SessionStats, SessionStream } from "./session-stream.js";
+import { SplitPane } from "./split-pane.js";
+import { StatsBar } from "./stats-bar.js";
 
 interface ExecutionProps {
   handleA: SessionHandle;
@@ -29,11 +29,14 @@ export function Execution({ handleA, handleB, onComplete }: ExecutionProps) {
   }, [doneA, doneB, statsA, statsB, onComplete]);
 
   // Focus switching — active once at least one session is done
-  useInput((input, key) => {
-    if (input === "h" || key.leftArrow) setFocus("A");
-    if (input === "l" || key.rightArrow) setFocus("B");
-    if (input === "\t") setFocus((f) => (f === "A" ? "B" : "A"));
-  }, { isActive: doneA || doneB });
+  useInput(
+    (input, key) => {
+      if (input === "h" || key.leftArrow) setFocus("A");
+      if (input === "l" || key.rightArrow) setFocus("B");
+      if (input === "\t") setFocus((f) => (f === "A" ? "B" : "A"));
+    },
+    { isActive: doneA || doneB },
+  );
 
   const scrollActive = doneA || doneB;
 

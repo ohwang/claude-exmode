@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { renderMarkdown, clearMarkedCache, markedCacheSize } from "../markdown.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import { clearMarkedCache, markedCacheSize, renderMarkdown } from "../markdown.js";
 
 describe("renderMarkdown", () => {
   beforeEach(() => {

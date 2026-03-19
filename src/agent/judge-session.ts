@@ -1,8 +1,8 @@
-import { query, type Query } from "@anthropic-ai/claude-agent-sdk";
-import { log } from "../util/logger.js";
+import { type Query, query } from "@anthropic-ai/claude-agent-sdk";
 import type { SessionStats } from "../components/session-stream.js";
 import type { DiffStats } from "../git/diff.js";
 import { formatStats } from "../util/format.js";
+import { log } from "../util/logger.js";
 
 export interface JudgeConfig {
   parentSessionId: string;
@@ -24,7 +24,9 @@ export interface JudgeHandle {
 function buildJudgePrompt(config: JudgeConfig): string {
   const sections: string[] = [];
 
-  sections.push(`You are acting as a judge in a fork-and-compare experiment. Two AI coding sessions were given different approaches to the same task and worked in parallel git worktrees. Your job is to review both approaches and provide a clear, informed recommendation on which one should be adopted.`);
+  sections.push(
+    `You are acting as a judge in a fork-and-compare experiment. Two AI coding sessions were given different approaches to the same task and worked in parallel git worktrees. Your job is to review both approaches and provide a clear, informed recommendation on which one should be adopted.`,
+  );
 
   sections.push(`## The Two Approaches
 
@@ -52,12 +54,12 @@ You can and SHOULD read the actual changed files to make an informed comparison.
 
   if (config.diffA.changedFiles.length > 0) {
     sections.push(`### Approach A changed files (read these from ${config.worktreePathA}):
-${config.diffA.changedFiles.map(f => `- ${f}`).join("\n")}`);
+${config.diffA.changedFiles.map((f) => `- ${f}`).join("\n")}`);
   }
 
   if (config.diffB.changedFiles.length > 0) {
     sections.push(`### Approach B changed files (read these from ${config.worktreePathB}):
-${config.diffB.changedFiles.map(f => `- ${f}`).join("\n")}`);
+${config.diffB.changedFiles.map((f) => `- ${f}`).join("\n")}`);
   }
 
   sections.push(`## Session Outputs
@@ -86,7 +88,9 @@ Be direct and decisive. The user is waiting to pick a winner.`);
  */
 export function launchJudgeSession(config: JudgeConfig): JudgeHandle {
   const prompt = buildJudgePrompt(config);
-  log.info(`launchJudgeSession: prompt length=${prompt.length}, worktreeA=${config.worktreePathA}, worktreeB=${config.worktreePathB}`);
+  log.info(
+    `launchJudgeSession: prompt length=${prompt.length}, worktreeA=${config.worktreePathA}, worktreeB=${config.worktreePathB}`,
+  );
 
   const q = query({
     prompt,

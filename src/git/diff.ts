@@ -31,10 +31,20 @@ function gitExec(args: string[], cwd: string, fallback: string = ""): Promise<st
  * Runs git commands in parallel for speed.
  * If worktreePath is provided, also lists untracked files in the worktree.
  */
-export async function collectDiff(projectDir: string, branch: string, worktreePath?: string): Promise<DiffStats> {
+export async function collectDiff(
+  projectDir: string,
+  branch: string,
+  worktreePath?: string,
+): Promise<DiffStats> {
   log.info(`collectDiff: comparing HEAD...${branch}`);
 
-  const promises: [Promise<string>, Promise<string>, Promise<string>, Promise<string>, Promise<string>] = [
+  const promises: [
+    Promise<string>,
+    Promise<string>,
+    Promise<string>,
+    Promise<string>,
+    Promise<string>,
+  ] = [
     gitExec(["diff", "--stat", `HEAD...${branch}`], projectDir),
     gitExec(["diff", "--name-only", `HEAD...${branch}`], projectDir),
     gitExec(["diff", "--numstat", `HEAD...${branch}`], projectDir),
@@ -65,9 +75,7 @@ export async function collectDiff(projectDir: string, branch: string, worktreePa
   // Dirty files = uncommitted modifications (staged or unstaged) in the worktree.
   // Exclude files already in changedFiles or untrackedFiles to avoid double-counting.
   const committedSet = new Set([...changedFiles, ...untrackedFiles]);
-  const dirtyFiles = dirtyRaw
-    ? dirtyRaw.split("\n").filter((f) => f && !committedSet.has(f))
-    : [];
+  const dirtyFiles = dirtyRaw ? dirtyRaw.split("\n").filter((f) => f && !committedSet.has(f)) : [];
 
   const result: DiffStats = {
     filesChanged: changedFiles.length + untrackedFiles.length + dirtyFiles.length,
@@ -79,6 +87,8 @@ export async function collectDiff(projectDir: string, branch: string, worktreePa
     dirtyFiles,
   };
 
-  log.info(`collectDiff: ${branch} — ${result.filesChanged} files (+${untrackedFiles.length} untracked, ${dirtyFiles.length} dirty), +${result.insertions}/-${result.deletions}`);
+  log.info(
+    `collectDiff: ${branch} — ${result.filesChanged} files (+${untrackedFiles.length} untracked, ${dirtyFiles.length} dirty), +${result.insertions}/-${result.deletions}`,
+  );
   return result;
 }

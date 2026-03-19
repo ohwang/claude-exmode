@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { log } from "../util/logger.js";
 
 const WORKTREE_BASE = join(homedir(), ".claude-exmode", "worktrees");
@@ -14,10 +14,7 @@ export interface WorktreePair {
 /**
  * Creates two worktrees from HEAD for approaches A and B.
  */
-export function createWorktrees(
-  projectDir: string,
-  sessionId: string,
-): WorktreePair {
+export function createWorktrees(projectDir: string, sessionId: string): WorktreePair {
   mkdirSync(WORKTREE_BASE, { recursive: true });
 
   const shortId = sessionId.slice(0, 8);
@@ -33,18 +30,16 @@ export function createWorktrees(
   };
 
   log.info(`createWorktrees: creating A at ${a.path} (branch ${a.branch})`);
-  execFileSync(
-    "git",
-    ["worktree", "add", "-b", a.branch, a.path, "HEAD"],
-    { cwd: projectDir, stdio: "ignore" },
-  );
+  execFileSync("git", ["worktree", "add", "-b", a.branch, a.path, "HEAD"], {
+    cwd: projectDir,
+    stdio: "ignore",
+  });
 
   log.info(`createWorktrees: creating B at ${b.path} (branch ${b.branch})`);
-  execFileSync(
-    "git",
-    ["worktree", "add", "-b", b.branch, b.path, "HEAD"],
-    { cwd: projectDir, stdio: "ignore" },
-  );
+  execFileSync("git", ["worktree", "add", "-b", b.branch, b.path, "HEAD"], {
+    cwd: projectDir,
+    stdio: "ignore",
+  });
 
   return { a, b };
 }
@@ -52,10 +47,7 @@ export function createWorktrees(
 /**
  * Removes both worktrees and their branches. Best-effort — never throws.
  */
-export function cleanupWorktrees(
-  projectDir: string,
-  pair: WorktreePair,
-): void {
+export function cleanupWorktrees(projectDir: string, pair: WorktreePair): void {
   log.info("cleanupWorktrees: removing worktrees and branches");
   for (const wt of [pair.a, pair.b]) {
     try {

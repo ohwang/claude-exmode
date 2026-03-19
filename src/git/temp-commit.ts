@@ -19,11 +19,10 @@ export function createTempCommit(cwd: string): boolean {
   }
 
   log.info("createTempCommit: creating temp commit");
-  execFileSync(
-    "git",
-    ["commit", "-m", "claude-exmode: temp commit (will be reset)"],
-    { cwd, stdio: "ignore" },
-  );
+  execFileSync("git", ["commit", "-m", "claude-exmode: temp commit (will be reset)"], {
+    cwd,
+    stdio: "ignore",
+  });
   return true;
 }
 

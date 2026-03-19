@@ -1,7 +1,7 @@
-import { readdirSync, statSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
+import { readdirSync, rmSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { log } from "./logger.js";
 
 const WORKTREE_BASE = join(homedir(), ".claude-exmode", "worktrees");

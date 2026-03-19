@@ -1,15 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import { collectDiff } from "../diff.js";
-import { mergeWinner } from "../merge.js";
-import { copyUntrackedFiles } from "../copy-untracked.js";
-import { createTempCommit, resetTempCommit } from "../temp-commit.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commitWorktreeChanges } from "../commit-worktree.js";
+import { copyUntrackedFiles } from "../copy-untracked.js";
+import { collectDiff } from "../diff.js";
+import { getHead, mergeWinner, softResetTo } from "../merge.js";
+import { createTempCommit, resetTempCommit } from "../temp-commit.js";
 
 /** Creates a temp git repo with an initial commit. */
 function createTestRepo(): string {
@@ -35,9 +33,18 @@ function createWorktree(projectDir: string, branch: string): string {
 }
 
 function cleanupWorktree(projectDir: string, wtPath: string, branch: string) {
-  try { execFileSync("git", ["worktree", "remove", "--force", wtPath], { cwd: projectDir, stdio: "ignore" }); } catch {}
-  try { execFileSync("git", ["branch", "-D", branch], { cwd: projectDir, stdio: "ignore" }); } catch {}
-  try { execFileSync("git", ["worktree", "prune"], { cwd: projectDir, stdio: "ignore" }); } catch {}
+  try {
+    execFileSync("git", ["worktree", "remove", "--force", wtPath], {
+      cwd: projectDir,
+      stdio: "ignore",
+    });
+  } catch {}
+  try {
+    execFileSync("git", ["branch", "-D", branch], { cwd: projectDir, stdio: "ignore" });
+  } catch {}
+  try {
+    execFileSync("git", ["worktree", "prune"], { cwd: projectDir, stdio: "ignore" });
+  } catch {}
 }
 
 describe("adoption pipeline", () => {
@@ -130,8 +137,12 @@ describe("adoption pipeline", () => {
     } finally {
       cleanupWorktree(repoDir, wtPath, branch);
       // Clean up copied files
-      try { rmSync(join(repoDir, "report.md")); } catch {}
-      try { rmSync(join(repoDir, "docs"), { recursive: true }); } catch {}
+      try {
+        rmSync(join(repoDir, "report.md"));
+      } catch {}
+      try {
+        rmSync(join(repoDir, "docs"), { recursive: true });
+      } catch {}
     }
   });
 
@@ -279,7 +290,7 @@ describe("adoption pipeline", () => {
         expect(diff.filesChanged).toBe(2);
 
         // Merge (nothing committed, so no git changes)
-        const merge = mergeWinner(repoDir, branchA, "A");
+        const _merge = mergeWinner(repoDir, branchA, "A");
 
         // Copy untracked files BEFORE cleanup (this is the critical step)
         copyUntrackedFiles(wtA, repoDir, diff.untrackedFiles);
@@ -289,14 +300,24 @@ describe("adoption pipeline", () => {
 
         // Verify untracked files survived cleanup
         expect(existsSync(join(repoDir, "research-survey.md"))).toBe(true);
-        expect(readFileSync(join(repoDir, "research-survey.md"), "utf-8")).toBe("# Survey\nFindings here\n");
+        expect(readFileSync(join(repoDir, "research-survey.md"), "utf-8")).toBe(
+          "# Survey\nFindings here\n",
+        );
         expect(existsSync(join(repoDir, "output", "results.json"))).toBe(true);
-        expect(readFileSync(join(repoDir, "output", "results.json"), "utf-8")).toBe('{"score": 42}\n');
+        expect(readFileSync(join(repoDir, "output", "results.json"), "utf-8")).toBe(
+          '{"score": 42}\n',
+        );
       } finally {
         // Clean up any remaining state
-        try { cleanupWorktree(repoDir, wtA, branchA); } catch {}
-        try { rmSync(join(repoDir, "research-survey.md")); } catch {}
-        try { rmSync(join(repoDir, "output"), { recursive: true }); } catch {}
+        try {
+          cleanupWorktree(repoDir, wtA, branchA);
+        } catch {}
+        try {
+          rmSync(join(repoDir, "research-survey.md"));
+        } catch {}
+        try {
+          rmSync(join(repoDir, "output"), { recursive: true });
+        } catch {}
       }
     });
 
@@ -319,11 +340,17 @@ describe("adoption pipeline", () => {
         expect(merge.success).toBe(true);
 
         // Verify both dirty and untracked files landed in the main repo
-        expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("dirty change from session\n");
-        expect(readFileSync(join(repoDir, "new-hook.ts"), "utf-8")).toBe("export const hook = true;\n");
+        expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe(
+          "dirty change from session\n",
+        );
+        expect(readFileSync(join(repoDir, "new-hook.ts"), "utf-8")).toBe(
+          "export const hook = true;\n",
+        );
       } finally {
         cleanupWorktree(repoDir, wtA, branchA);
-        try { rmSync(join(repoDir, "new-hook.ts")); } catch {}
+        try {
+          rmSync(join(repoDir, "new-hook.ts"));
+        } catch {}
       }
     });
 
@@ -347,6 +374,81 @@ describe("adoption pipeline", () => {
         expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("committed change\n");
       } finally {
         cleanupWorktree(repoDir, wtA, branchA);
+      }
+    });
+
+    it("end-to-end: soft-reset after merge leaves changes uncommitted", () => {
+      const branchA = "exmode/test/a";
+      const wtA = createWorktree(repoDir, branchA);
+
+      try {
+        const headBefore = getHead(repoDir);
+
+        // Session makes changes (some committed, some dirty)
+        writeFileSync(join(wtA, "initial.txt"), "session edit\n");
+        writeFileSync(join(wtA, "new-file.ts"), "export const x = 1;\n");
+        commitWorktreeChanges(wtA);
+
+        const merge = mergeWinner(repoDir, branchA, "A");
+        expect(merge.success).toBe(true);
+
+        // Soft-reset: changes should be staged, no new commits
+        softResetTo(repoDir, headBefore);
+
+        // HEAD should be back where it was
+        expect(getHead(repoDir)).toBe(headBefore);
+
+        // Changes should be in working tree
+        expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("session edit\n");
+        expect(readFileSync(join(repoDir, "new-file.ts"), "utf-8")).toBe("export const x = 1;\n");
+
+        // But no new commits in the log
+        const log = execFileSync("git", ["log", "--oneline", "-3"], {
+          cwd: repoDir,
+          encoding: "utf-8",
+        });
+        expect(log).not.toContain("claude-exmode");
+        expect(log).not.toContain("session");
+      } finally {
+        cleanupWorktree(repoDir, wtA, branchA);
+      }
+    });
+
+    it("end-to-end: soft-reset works with temp commit cycle", () => {
+      // User has uncommitted changes
+      writeFileSync(join(repoDir, "wip.txt"), "work in progress\n");
+      const hadTemp = createTempCommit(repoDir);
+      expect(hadTemp).toBe(true);
+
+      const headBefore = getHead(repoDir); // This is the temp commit
+
+      const branchA = "exmode/test/a";
+      const wtA = createWorktree(repoDir, branchA);
+
+      try {
+        writeFileSync(join(wtA, "initial.txt"), "session edit\n");
+        commitWorktreeChanges(wtA);
+
+        const merge = mergeWinner(repoDir, branchA, "A");
+        expect(merge.success).toBe(true);
+
+        softResetTo(repoDir, headBefore);
+        cleanupWorktree(repoDir, wtA, branchA);
+        resetTempCommit(repoDir);
+
+        // Both user's WIP and session changes present, no exmode commits
+        expect(existsSync(join(repoDir, "wip.txt"))).toBe(true);
+        expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("session edit\n");
+
+        const log = execFileSync("git", ["log", "--oneline", "-3"], {
+          cwd: repoDir,
+          encoding: "utf-8",
+        });
+        expect(log).not.toContain("claude-exmode");
+      } finally {
+        try {
+          cleanupWorktree(repoDir, wtA, branchA);
+        } catch {}
       }
     });
 
@@ -383,7 +485,9 @@ describe("adoption pipeline", () => {
         // Verify: winner's changes are also there
         expect(existsSync(join(repoDir, "feature.ts"))).toBe(true);
       } finally {
-        try { cleanupWorktree(repoDir, wtA, branchA); } catch {}
+        try {
+          cleanupWorktree(repoDir, wtA, branchA);
+        } catch {}
       }
     });
   });

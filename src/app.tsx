@@ -1,50 +1,39 @@
-import React, { useState, useCallback, useRef } from "react";
-import { Box, Text, useApp, useInput } from "ink";
-import { withFullScreen } from "fullscreen-ink";
-import { NeovimEditor } from "neovim-ink";
-import type { MarkerFile } from "./marker/protocol.js";
-import type { Phase } from "./components/key-hint.js";
-import { PromptReview } from "./components/prompt-review.js";
-import { Execution } from "./components/execution.js";
-import { Comparison } from "./components/comparison.js";
-import { KeyHint } from "./components/key-hint.js";
-import { log } from "./util/logger.js";
-import { createTempCommit, resetTempCommit } from "./git/temp-commit.js";
-import {
-  createWorktrees,
-  cleanupWorktrees,
-  type WorktreePair,
-} from "./git/worktree.js";
-import { collectDiff, type DiffStats } from "./git/diff.js";
-import { mergeWinner } from "./git/merge.js";
-import { copyUntrackedFiles } from "./git/copy-untracked.js";
-import { commitWorktreeChanges } from "./git/commit-worktree.js";
-import { useTerminalSize } from "./hooks/use-terminal-size.js";
-import { buildSummary } from "./summary/builder.js";
-import {
-  launchForkedSession,
-  type SessionHandle,
-} from "./agent/fork-session.js";
-import { launchJudgeSession, type JudgeHandle } from "./agent/judge-session.js";
-import { launchCombineSession, type CombineHandle } from "./agent/combine-session.js";
-import { JudgeView, type JudgeResult } from "./components/judge-view.js";
-import { CombineView, type CombineResult } from "./components/combine-view.js";
-import { Diagnostic } from "./components/diagnostic.js";
-import type { SessionStats } from "./components/session-stream.js";
-import { registerCleanup } from "./util/signal-cleanup.js";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { homedir } from "node:os";
+import { join } from "node:path";
+import { withFullScreen } from "fullscreen-ink";
+import { Box, Text, useApp, useInput } from "ink";
+import { NeovimEditor } from "neovim-ink";
+import { useCallback, useRef, useState } from "react";
+import { type CombineHandle, launchCombineSession } from "./agent/combine-session.js";
+import { launchForkedSession, type SessionHandle } from "./agent/fork-session.js";
+import { type JudgeHandle, launchJudgeSession } from "./agent/judge-session.js";
+import { type CombineResult, CombineView } from "./components/combine-view.js";
+import { Comparison } from "./components/comparison.js";
+import { Diagnostic } from "./components/diagnostic.js";
+import { Execution } from "./components/execution.js";
+import { type JudgeResult, JudgeView } from "./components/judge-view.js";
+import type { Phase } from "./components/key-hint.js";
+import { KeyHint } from "./components/key-hint.js";
+import { PromptReview } from "./components/prompt-review.js";
+import type { SessionStats } from "./components/session-stream.js";
+import { commitWorktreeChanges } from "./git/commit-worktree.js";
+import { copyUntrackedFiles } from "./git/copy-untracked.js";
+import { collectDiff, type DiffStats } from "./git/diff.js";
+import { getHead, mergeWinner, softResetTo } from "./git/merge.js";
+import { createTempCommit, resetTempCommit } from "./git/temp-commit.js";
+import { cleanupWorktrees, createWorktrees, type WorktreePair } from "./git/worktree.js";
+import { useTerminalSize } from "./hooks/use-terminal-size.js";
+import type { MarkerFile } from "./marker/protocol.js";
+import { buildSummary } from "./summary/builder.js";
+import { log } from "./util/logger.js";
+import { registerCleanup } from "./util/signal-cleanup.js";
 
 const EXMODE_DIR = join(homedir(), ".claude-exmode");
 
 // --- Editor-only mode (no marker file) ---
 
-function EditorApp({
-  filePath,
-}: {
-  filePath: string;
-}) {
+function _EditorApp({ filePath }: { filePath: string }) {
   const { exit } = useApp();
   const { width, height } = useTerminalSize();
 
@@ -66,13 +55,7 @@ function EditorApp({
 
 // --- Zen editor for prompt editing (separate fullscreen instance) ---
 
-function ZenEditorApp({
-  filePath,
-  title,
-}: {
-  filePath: string;
-  title: string;
-}) {
+function ZenEditorApp({ filePath, title }: { filePath: string; title: string }) {
   const { exit } = useApp();
   const { width, height } = useTerminalSize();
 
@@ -137,7 +120,7 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
   const { exit } = useApp();
 
   const [phase, setPhase] = useState<Phase>("review");
-  const [prompts, setPrompts] = useState(initialPrompts);
+  const [prompts, _setPrompts] = useState(initialPrompts);
   const [exited, setExited] = useState(false);
 
   // Execution state
@@ -227,10 +210,7 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     try {
       hadTempCommitRef.current = createTempCommit(marker.project_dir);
 
-      const pair = createWorktrees(
-        marker.project_dir,
-        marker.parent_session_id,
-      );
+      const pair = createWorktrees(marker.project_dir, marker.parent_session_id);
       worktreesRef.current = pair;
 
       deregisterCleanupRef.current = registerCleanup(() => {
@@ -450,7 +430,14 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     // Without this, dirty files (edited but not committed by the session) are lost.
     commitWorktreeChanges(winnerPath);
 
+    // Save HEAD before merge so we can soft-reset afterward — changes land as
+    // staged (uncommitted) in the user's working tree, no exmode commits in history.
+    const headBefore = getHead(marker.project_dir);
     const merge = mergeWinner(marker.project_dir, winnerBranch, winner);
+
+    if (merge.success) {
+      softResetTo(marker.project_dir, headBefore);
+    }
 
     // Copy untracked files from winner worktree before cleanup destroys them
     // (safety net — commitWorktreeChanges should have staged+committed these too)
@@ -459,7 +446,9 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
       copyUntrackedFiles(winnerPath, marker.project_dir, winnerDiff.untrackedFiles);
     }
 
-    setAdoptionStatus(merge.success ? `Merged via ${merge.method}` : "Merge failed — conflicts");
+    setAdoptionStatus(
+      merge.success ? `Applied as uncommitted changes` : "Merge failed — conflicts",
+    );
 
     const summary = buildSummary({
       winner,
@@ -512,7 +501,9 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     <Box flexDirection="column" width="100%" height="100%">
       {/* Compact header — single line */}
       <Box>
-        <Text bold color="cyan">exmode</Text>
+        <Text bold color="cyan">
+          exmode
+        </Text>
         <Text dimColor> {marker.current_branch} </Text>
         <Text dimColor>({marker.parent_session_id.slice(0, 8)})</Text>
       </Box>
@@ -522,19 +513,13 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
          components (especially Execution with its stream consumers)
          stay mounted when the diagnostic overlay is shown. */}
       <Box flexDirection="column" flexGrow={1}>
-        {showDiagnostic && (
-          <Diagnostic marker={marker} onClose={() => setShowDiagnostic(false)} />
-        )}
+        {showDiagnostic && <Diagnostic marker={marker} onClose={() => setShowDiagnostic(false)} />}
 
         <Box display={showDiagnostic ? "none" : "flex"} flexDirection="column" flexGrow={1}>
           {phase === "review" && <PromptReview prompts={prompts} />}
 
           {phase === "executing" && handleA && handleB && (
-            <Execution
-              handleA={handleA}
-              handleB={handleB}
-              onComplete={handleExecutionComplete}
-            />
+            <Execution handleA={handleA} handleB={handleB} onComplete={handleExecutionComplete} />
           )}
 
           {phase === "comparing" && finalStatsA && finalStatsB && diffA && diffB && (
@@ -548,17 +533,11 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
           )}
 
           {phase === "judging" && judgeHandle && (
-            <JudgeView
-              handle={judgeHandle}
-              onComplete={handleJudgeComplete}
-            />
+            <JudgeView handle={judgeHandle} onComplete={handleJudgeComplete} />
           )}
 
           {phase === "combining" && combineHandle && (
-            <CombineView
-              handle={combineHandle}
-              onComplete={handleCombineComplete}
-            />
+            <CombineView handle={combineHandle} onComplete={handleCombineComplete} />
           )}
 
           {phase === "adopting" && (
@@ -585,11 +564,7 @@ export async function runApp(marker: MarkerFile): Promise<string> {
     let appResult: AppResult | null = null;
 
     const ink = withFullScreen(
-      <App
-        marker={marker}
-        initialPrompts={prompts}
-        onResult={(r) => (appResult = r)}
-      />,
+      <App marker={marker} initialPrompts={prompts} onResult={(r) => (appResult = r)} />,
     );
     await ink.start();
     await ink.waitUntilExit();
@@ -609,10 +584,7 @@ export async function runApp(marker: MarkerFile): Promise<string> {
 
     log.info(`Opening zen editor for prompt ${which.toUpperCase()}`);
     const zenInk = withFullScreen(
-      <ZenEditorApp
-        filePath={tmpPath}
-        title={`Editing Prompt ${which.toUpperCase()}`}
-      />,
+      <ZenEditorApp filePath={tmpPath} title={`Editing Prompt ${which.toUpperCase()}`} />,
     );
     await zenInk.start();
     await zenInk.waitUntilExit();
@@ -628,9 +600,7 @@ export async function runApp(marker: MarkerFile): Promise<string> {
 }
 
 export async function runEditor(filePath: string): Promise<void> {
-  const ink = withFullScreen(
-    <ZenEditorApp filePath={filePath} title="Editing prompt" />,
-  );
+  const ink = withFullScreen(<ZenEditorApp filePath={filePath} title="Editing prompt" />);
   await ink.start();
   await ink.waitUntilExit();
 }

@@ -20,10 +20,9 @@ export function commitWorktreeChanges(worktreePath: string): boolean {
   }
 
   log.info("commitWorktreeChanges: committing worktree changes");
-  execFileSync(
-    "git",
-    ["commit", "-m", "claude-exmode: commit uncommitted worktree changes"],
-    { cwd: worktreePath, stdio: "ignore" },
-  );
+  execFileSync("git", ["commit", "-m", "claude-exmode: commit uncommitted worktree changes"], {
+    cwd: worktreePath,
+    stdio: "ignore",
+  });
   return true;
 }

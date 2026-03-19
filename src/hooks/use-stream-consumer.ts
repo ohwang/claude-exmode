@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from "react";
-import { useInput } from "ink";
 import type { Query } from "@anthropic-ai/claude-agent-sdk";
-import { extractDisplay, isResult, type DisplayLine } from "../agent/fork-session.js";
+import { useInput } from "ink";
+import { useEffect, useRef, useState } from "react";
+import { type DisplayLine, extractDisplay, isResult } from "../agent/fork-session.js";
 import { log } from "../util/logger.js";
 import { renderMarkdown } from "../util/markdown.js";
 
@@ -55,8 +55,9 @@ function getToolName(item: DisplayLine): string | null {
 }
 
 function formatToolCounter(counts: Map<string, number>): string {
-  const parts = [...counts.entries()]
-    .map(([name, count]) => (count > 1 ? `${name} x${count}` : name));
+  const parts = [...counts.entries()].map(([name, count]) =>
+    count > 1 ? `${name} x${count}` : name,
+  );
   return `[${parts.join(", ")}]`;
 }
 
@@ -68,13 +69,19 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
   const [lines, setLines] = useState<DisplayLine[]>([]);
   const [partial, setPartial] = useState("");
   const [stats, setStats] = useState<StreamStats>({
-    turns: 0, cost: 0, durationMs: 0, done: false, error: null, output: "", lastTool: "",
+    turns: 0,
+    cost: 0,
+    durationMs: 0,
+    done: false,
+    error: null,
+    output: "",
+    lastTool: "",
   });
   const [scroll, setScroll] = useState<number | null>(null);
 
-  const textBufRef = useRef("");        // incomplete line (before \n)
-  const outputBufRef = useRef("");      // full output for stats
-  const mdBlockBufRef = useRef("");     // accumulated text for current markdown block
+  const textBufRef = useRef(""); // incomplete line (before \n)
+  const outputBufRef = useRef(""); // full output for stats
+  const mdBlockBufRef = useRef(""); // accumulated text for current markdown block
   const inCodeBlockRef = useRef(false); // inside fenced code block
   const toolCountsRef = useRef<Map<string, number>>(new Map());
   const inToolStreakRef = useRef(false);
@@ -155,15 +162,11 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
       } else {
         // Flush before structural transitions (headings, HRs) so they don't
         // concatenate with the previous block when there's no blank line.
-        if (
-          !inCodeBlockRef.current &&
-          mdBlockBufRef.current.trim() &&
-          /^#{1,6}\s/.test(lineText)
-        ) {
+        if (!inCodeBlockRef.current && mdBlockBufRef.current.trim() && /^#{1,6}\s/.test(lineText)) {
           flushMdBlock();
         }
         // Accumulate line in block buffer
-        mdBlockBufRef.current += lineText + "\n";
+        mdBlockBufRef.current += `${lineText}\n`;
       }
     }
 
@@ -185,7 +188,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
       setPartial(tail);
     }
 
-    function addToolItem(toolName: string) {
+    function _addToolItem(toolName: string) {
       const counts = toolCountsRef.current;
       if (!inToolStreakRef.current) {
         counts.clear();
@@ -242,7 +245,9 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
         msgCount++;
 
         if (msg.type !== "stream_event") {
-          log.debug(`StreamConsumer[${opts.label}]: msg #${msgCount} type=${msg.type}${msg.type === "result" ? ` subtype=${(msg as any).subtype}` : ""}`);
+          log.debug(
+            `StreamConsumer[${opts.label}]: msg #${msgCount} type=${msg.type}${msg.type === "result" ? ` subtype=${(msg as any).subtype}` : ""}`,
+          );
         }
 
         if (msg.type === "assistant") {
@@ -313,7 +318,9 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
             output: outputBufRef.current.trim(),
             lastTool: lastToolRef.current,
           };
-          log.info(`StreamConsumer[${opts.label}]: completed — turns=${finalStats.turns}, cost=$${finalStats.cost.toFixed(2)}, output=${finalStats.output.length} chars, displayItems=${displayCount}, msgs=${msgCount}`);
+          log.info(
+            `StreamConsumer[${opts.label}]: completed — turns=${finalStats.turns}, cost=$${finalStats.cost.toFixed(2)}, output=${finalStats.output.length} chars, displayItems=${displayCount}, msgs=${msgCount}`,
+          );
           setStats(finalStats);
           onStatsRef.current?.(finalStats);
           onDoneRef.current?.();
@@ -340,7 +347,9 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
       // Generator exhausted without result
       flushAllText();
 
-      log.warn(`StreamConsumer[${opts.label}]: generator exhausted without result (${msgCount} msgs, ${displayCount} display items)`);
+      log.warn(
+        `StreamConsumer[${opts.label}]: generator exhausted without result (${msgCount} msgs, ${displayCount} display items)`,
+      );
       if (!cancelled) {
         const finalStats: StreamStats = {
           turns,
@@ -358,8 +367,11 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
     })().catch((err) => {
       log.error(`StreamConsumer[${opts.label}]: ${err.stack ?? err.message ?? err}`);
       const errorStats: StreamStats = {
-        turns: 0, cost: 0, durationMs: Date.now() - startTime,
-        done: true, error: String(err.message ?? err),
+        turns: 0,
+        cost: 0,
+        durationMs: Date.now() - startTime,
+        done: true,
+        error: String(err.message ?? err),
         output: outputBufRef.current.trim(),
         lastTool: lastToolRef.current,
       };
@@ -372,36 +384,40 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
       cancelled = true;
       clearInterval(flushTimer);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [opts.label, opts.query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clamp scroll when content or viewport changes (e.g. on resize)
   const maxScrollForClamp = Math.max(0, lines.length - visibleLines);
   useEffect(() => {
     if (scroll != null) {
-      setScroll((s) => s != null ? Math.min(s, maxScrollForClamp) : s);
+      setScroll((s) => (s != null ? Math.min(s, maxScrollForClamp) : s));
     }
-  }, [maxScrollForClamp]);
+  }, [maxScrollForClamp, scroll]);
 
   // Scroll — only active when focused and done
-  useInput((input, key) => {
-    const maxSc = Math.max(0, lines.length - visibleLines);
-    const current = scroll ?? maxSc;
-    if (input === "j" || key.downArrow) setScroll(Math.min(current + 3, maxSc));
-    if (input === "k" || key.upArrow) setScroll(Math.max(current - 3, 0));
-    if (input === "d") setScroll(Math.min(current + visibleLines, maxSc));
-    if (input === "u") setScroll(Math.max(current - visibleLines, 0));
-    if (input === "g") setScroll(0);
-    if (input === "G") setScroll(maxSc);
-  }, { isActive: (opts.focused ?? false) && stats.done });
+  useInput(
+    (input, key) => {
+      const maxSc = Math.max(0, lines.length - visibleLines);
+      const current = scroll ?? maxSc;
+      if (input === "j" || key.downArrow) setScroll(Math.min(current + 3, maxSc));
+      if (input === "k" || key.upArrow) setScroll(Math.max(current - 3, 0));
+      if (input === "d") setScroll(Math.min(current + visibleLines, maxSc));
+      if (input === "u") setScroll(Math.max(current - visibleLines, 0));
+      if (input === "g") setScroll(0);
+      if (input === "G") setScroll(maxSc);
+    },
+    { isActive: (opts.focused ?? false) && stats.done },
+  );
 
   // Compute visible slice
   const maxScroll = Math.max(0, lines.length - visibleLines);
   const scrollPos = scroll != null ? Math.min(scroll, maxScroll) : maxScroll;
   const visible = lines.slice(scrollPos, scrollPos + visibleLines);
 
-  const scrollInfo = lines.length > visibleLines
-    ? ` ${scrollPos + 1}-${Math.min(scrollPos + visibleLines, lines.length)}/${lines.length}`
-    : "";
+  const scrollInfo =
+    lines.length > visibleLines
+      ? ` ${scrollPos + 1}-${Math.min(scrollPos + visibleLines, lines.length)}/${lines.length}`
+      : "";
 
   return { stats, partial, visible, scrollInfo };
 }
@@ -410,9 +426,13 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
 
 export function styleColor(style: DisplayLine["style"]): string | undefined {
   switch (style) {
-    case "summary": return "yellow";
-    case "tool": return "cyan";
-    case "status": return "magenta";
-    default: return undefined;
+    case "summary":
+      return "yellow";
+    case "tool":
+      return "cyan";
+    case "status":
+      return "magenta";
+    default:
+      return undefined;
   }
 }

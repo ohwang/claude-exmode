@@ -1,5 +1,5 @@
 import { copyFileSync, mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { log } from "../util/logger.js";
 
 /**
@@ -14,7 +14,9 @@ export function copyUntrackedFiles(
 ): string[] {
   if (untrackedFiles.length === 0) return [];
 
-  log.info(`copyUntrackedFiles: copying ${untrackedFiles.length} untracked files from ${worktreePath} to ${projectDir}`);
+  log.info(
+    `copyUntrackedFiles: copying ${untrackedFiles.length} untracked files from ${worktreePath} to ${projectDir}`,
+  );
   const copied: string[] = [];
 
   for (const relPath of untrackedFiles) {

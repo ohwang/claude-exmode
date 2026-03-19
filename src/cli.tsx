@@ -8,15 +8,14 @@
  *   node dist/cli.mjs review --prompts "prompt A" "prompt B"
  */
 
-import React from "react";
 import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { Box, Text, useApp } from "ink";
-import { useTerminalSize } from "./hooks/use-terminal-size.js";
+import { join } from "node:path";
 import { withFullScreen } from "fullscreen-ink";
+import { Box, Text, useApp } from "ink";
 import { NeovimEditor } from "neovim-ink";
 import { runApp, runEditor } from "./app.js";
+import { useTerminalSize } from "./hooks/use-terminal-size.js";
 import type { MarkerFile } from "./marker/protocol.js";
 import { log } from "./util/logger.js";
 
@@ -46,7 +45,11 @@ Usage:
 if (command === "edit") {
   const file = args[1] || join(tmpdir(), "claude-exmode-test.md");
   if (!args[1]) {
-    writeFileSync(file, "# Test prompt\n\nEdit this file to test the embedded neovim editor.\n", "utf-8");
+    writeFileSync(
+      file,
+      "# Test prompt\n\nEdit this file to test the embedded neovim editor.\n",
+      "utf-8",
+    );
   }
   log.info(`CLI: edit mode — file=${file}`);
   await runEditor(file);
@@ -57,7 +60,11 @@ if (command === "edit") {
 if (command === "zen-edit") {
   const file = args[1] || join(tmpdir(), "claude-exmode-zen-test.md");
   if (!args[1]) {
-    writeFileSync(file, "# Zen Mode Test\n\nThis editor should be centered at 75% of screen.\n", "utf-8");
+    writeFileSync(
+      file,
+      "# Zen Mode Test\n\nThis editor should be centered at 75% of screen.\n",
+      "utf-8",
+    );
   }
   log.info(`CLI: zen-edit mode — file=${file}`);
 
@@ -80,7 +87,9 @@ if (command === "zen-edit") {
           <Box width={padLeft} />
           <Box flexDirection="column">
             <Box height={1}>
-              <Text bold color="cyan">Zen Mode Editor</Text>
+              <Text bold color="cyan">
+                Zen Mode Editor
+              </Text>
               <Text dimColor> — :wq to save, :q! to cancel</Text>
             </Box>
             <Box
@@ -115,7 +124,8 @@ if (command === "zen-edit") {
 }
 
 if (command === "review") {
-  let promptA = "Refactor the auth module to use a middleware pattern with Express-style next() chaining.";
+  let promptA =
+    "Refactor the auth module to use a middleware pattern with Express-style next() chaining.";
   let promptB = "Rewrite the auth module from scratch using decorators and a class-based approach.";
 
   const promptsIdx = args.indexOf("--prompts");
@@ -134,7 +144,9 @@ if (command === "review") {
     prompts: { a: promptA, b: promptB },
   };
 
-  log.info(`CLI: review mode — promptA="${promptA.slice(0, 60)}...", promptB="${promptB.slice(0, 60)}..."`);
+  log.info(
+    `CLI: review mode — promptA="${promptA.slice(0, 60)}...", promptB="${promptB.slice(0, 60)}..."`,
+  );
   const summary = await runApp(marker);
 
   if (summary) {

@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from "react";
+import { execSync } from "node:child_process";
+import { homedir } from "node:os";
 import { Box, Text, useInput } from "ink";
+import { useEffect, useState } from "react";
 import { useTerminalSize } from "../hooks/use-terminal-size.js";
 import type { MarkerFile } from "../marker/protocol.js";
 import { log } from "../util/logger.js";
-import { execSync } from "node:child_process";
-import { homedir } from "node:os";
 
 interface DiagnosticProps {
   marker: MarkerFile;
@@ -67,8 +67,12 @@ function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
   // --- Prompts ---
   lines.push("PROMPTS");
   lines.push(sep);
-  lines.push(`  A (${marker.prompts.a.length} chars): ${marker.prompts.a.slice(0, 120)}${marker.prompts.a.length > 120 ? "..." : ""}`);
-  lines.push(`  B (${marker.prompts.b.length} chars): ${marker.prompts.b.slice(0, 120)}${marker.prompts.b.length > 120 ? "..." : ""}`);
+  lines.push(
+    `  A (${marker.prompts.a.length} chars): ${marker.prompts.a.slice(0, 120)}${marker.prompts.a.length > 120 ? "..." : ""}`,
+  );
+  lines.push(
+    `  B (${marker.prompts.b.length} chars): ${marker.prompts.b.slice(0, 120)}${marker.prompts.b.length > 120 ? "..." : ""}`,
+  );
   lines.push("");
 
   // --- Git ---
@@ -77,7 +81,9 @@ function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
   lines.push(`  Branch:        ${safeExec("git branch --show-current")}`);
   lines.push(`  HEAD:          ${safeExec("git rev-parse --short HEAD")}`);
   lines.push(`  Status:        ${safeExec("git status --porcelain | head -5") || "(clean)"}`);
-  lines.push(`  Worktrees:     ${safeExec("git worktree list --porcelain | grep '^worktree' | wc -l").trim()}`);
+  lines.push(
+    `  Worktrees:     ${safeExec("git worktree list --porcelain | grep '^worktree' | wc -l").trim()}`,
+  );
   lines.push("");
 
   // --- Exmode-specific env vars ---
@@ -98,14 +104,21 @@ function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
   lines.push("SHELL ENV VARS");
   lines.push(sep);
   const shellVars = [
-    "SHELL", "HOME", "USER", "PATH", "PWD", "OLDPWD",
-    "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+    "SHELL",
+    "HOME",
+    "USER",
+    "PATH",
+    "PWD",
+    "OLDPWD",
+    "TMPDIR",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
   ];
   for (const name of shellVars) {
     const val = process.env[name];
     if (val) {
       // Truncate long values like PATH
-      const display = val.length > 80 ? val.slice(0, 77) + "..." : val;
+      const display = val.length > 80 ? `${val.slice(0, 77)}...` : val;
       lines.push(`  ${name}=${display}`);
     }
   }
@@ -119,7 +132,7 @@ function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
   for (const key of envKeys) {
     if (alreadyShown.has(key)) continue;
     const val = process.env[key] ?? "";
-    const display = val.length > 80 ? val.slice(0, 77) + "..." : val;
+    const display = val.length > 80 ? `${val.slice(0, 77)}...` : val;
     lines.push(`  ${key}=${display}`);
   }
   lines.push("");
@@ -164,13 +177,16 @@ export function Diagnostic({ marker, onClose }: DiagnosticProps) {
   });
 
   const visible = content.slice(scroll, scroll + viewportHeight);
-  const scrollInfo = content.length > viewportHeight
-    ? ` ${scroll + 1}-${Math.min(scroll + viewportHeight, content.length)}/${content.length}`
-    : "";
+  const scrollInfo =
+    content.length > viewportHeight
+      ? ` ${scroll + 1}-${Math.min(scroll + viewportHeight, content.length)}/${content.length}`
+      : "";
 
   return (
     <Box flexDirection="column" flexGrow={1}>
-      <Text bold color="yellow">Diagnostic{scrollInfo}</Text>
+      <Text bold color="yellow">
+        Diagnostic{scrollInfo}
+      </Text>
       <Box
         flexDirection="column"
         borderStyle="round"
@@ -184,7 +200,8 @@ export function Diagnostic({ marker, onClose }: DiagnosticProps) {
       </Box>
       <Box>
         <Text dimColor>
-          <Text bold>[D/Esc]</Text> Close  <Text bold>[j/k]</Text> Scroll  <Text bold>[d/u]</Text> Page  <Text bold>[g/G]</Text> Top/Bottom
+          <Text bold>[D/Esc]</Text> Close <Text bold>[j/k]</Text> Scroll <Text bold>[d/u]</Text>{" "}
+          Page <Text bold>[g/G]</Text> Top/Bottom
         </Text>
       </Box>
     </Box>

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { stripAnsi, visibleLength, truncateAnsi, wrapAnsi } from "../ansi.js";
+import { describe, expect, it } from "vitest";
+import { stripAnsi, truncateAnsi, visibleLength, wrapAnsi } from "../ansi.js";
 
 describe("stripAnsi", () => {
   it("strips CSI SGR sequences", () => {

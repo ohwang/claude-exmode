@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "cli": "node dist/cli.mjs"
+    "cli": "node dist/cli.mjs",
+    "lint": "biome check src/",
+    "lint:fix": "biome check --write src/",
+    "format": "biome format --write src/"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.77",
@@ -22,6 +25,7 @@
     "react": "19.2.4"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.4.8",
     "@types/node": "25.3.0",
     "@types/react": "19.2.14",
     "esbuild": "0.27.3",

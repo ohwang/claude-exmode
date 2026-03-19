@@ -1,9 +1,9 @@
 import { writeFileSync } from "node:fs";
-import { log } from "./util/logger.js";
-import { cleanupOrphanedWorktrees } from "./util/cleanup.js";
-import { runAllCleanups } from "./util/signal-cleanup.js";
-import { readMarker, deleteMarker } from "./marker/protocol.js";
 import { runApp, runEditor } from "./app.js";
+import { deleteMarker, readMarker } from "./marker/protocol.js";
+import { cleanupOrphanedWorktrees } from "./util/cleanup.js";
+import { log } from "./util/logger.js";
+import { runAllCleanups } from "./util/signal-cleanup.js";
 
 // Catch any unhandled errors
 process.on("uncaughtException", (err) => {

@@ -47,8 +47,14 @@ export function truncateAnsi(s: string, maxVisible: number): string {
       if (s[i + 1] === "]") {
         let j = i + 2;
         while (j < s.length) {
-          if (s[j] === "\x07") { j++; break; }
-          if (s[j] === "\x1b" && s[j + 1] === "\\") { j += 2; break; }
+          if (s[j] === "\x07") {
+            j++;
+            break;
+          }
+          if (s[j] === "\x1b" && s[j + 1] === "\\") {
+            j += 2;
+            break;
+          }
           j++;
         }
         i = j;
@@ -62,7 +68,7 @@ export function truncateAnsi(s: string, maxVisible: number): string {
     i++;
   }
   if (i >= s.length) return s; // no truncation needed
-  return s.slice(0, i) + "\x1b[0m…";
+  return `${s.slice(0, i)}\x1b[0m…`;
 }
 
 /**
@@ -107,8 +113,14 @@ export function wrapAnsi(line: string, maxWidth: number): string[] {
     if (line[i] === "\x1b" && line[i + 1] === "]") {
       let j = i + 2;
       while (j < line.length) {
-        if (line[j] === "\x07") { j++; break; }
-        if (line[j] === "\x1b" && line[j + 1] === "\\") { j += 2; break; }
+        if (line[j] === "\x07") {
+          j++;
+          break;
+        }
+        if (line[j] === "\x1b" && line[j + 1] === "\\") {
+          j += 2;
+          break;
+        }
         j++;
       }
       currentLine += line.slice(i, j);
@@ -122,7 +134,10 @@ export function wrapAnsi(line: string, maxWidth: number): string[] {
       let breakPos = -1;
       let visCount = 0;
       for (let k = currentLine.length - 1; k >= 0 && visCount < 20; k--) {
-        if (currentLine[k] === " " && !(currentLine[k - 1] === "\x1b" || currentLine[k - 1] === "[")) {
+        if (
+          currentLine[k] === " " &&
+          !(currentLine[k - 1] === "\x1b" || currentLine[k - 1] === "[")
+        ) {
           breakPos = k;
           break;
         }
@@ -133,12 +148,12 @@ export function wrapAnsi(line: string, maxWidth: number): string[] {
       }
 
       if (breakPos > 0) {
-        result.push(currentLine.slice(0, breakPos) + "\x1b[0m");
+        result.push(`${currentLine.slice(0, breakPos)}\x1b[0m`);
         const remainder = currentLine.slice(breakPos).trimStart();
         currentLine = activeStyles + remainder;
         currentVisible = visibleLength(remainder);
       } else {
-        result.push(currentLine + "\x1b[0m");
+        result.push(`${currentLine}\x1b[0m`);
         currentLine = activeStyles;
         currentVisible = 0;
       }

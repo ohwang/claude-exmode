@@ -1,7 +1,7 @@
-import React from "react";
 import { Box, Text } from "ink";
-import { visibleLength } from "../util/ansi.js";
+import type React from "react";
 import { useTerminalSize } from "../hooks/use-terminal-size.js";
+import { visibleLength } from "../util/ansi.js";
 
 interface SplitPaneProps {
   left: React.ReactNode;
@@ -12,15 +12,30 @@ interface SplitPaneProps {
   rightBorderColor?: string;
 }
 
-export function TopBorder({ title, width, color }: { title: string; width: number; color: string }) {
+export function TopBorder({
+  title,
+  width,
+  color,
+}: {
+  title: string;
+  width: number;
+  color: string;
+}) {
   // ╭─ Title ──────────╮
   const prefix = "╭─ ";
   const suffix = "╮";
   const afterTitle = " ";
-  const fillLen = Math.max(0, width - prefix.length - visibleLength(title) - afterTitle.length - suffix.length);
+  const fillLen = Math.max(
+    0,
+    width - prefix.length - visibleLength(title) - afterTitle.length - suffix.length,
+  );
   return (
     <Text color={color}>
-      {prefix}<Text bold>{title}</Text>{afterTitle}{"─".repeat(fillLen)}{suffix}
+      {prefix}
+      <Text bold>{title}</Text>
+      {afterTitle}
+      {"─".repeat(fillLen)}
+      {suffix}
     </Text>
   );
 }

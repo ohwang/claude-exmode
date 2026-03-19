@@ -1,14 +1,10 @@
-import React, { useState, useEffect } from "react";
 import { Box, Text } from "ink";
+import { useEffect, useState } from "react";
 import type { SessionHandle } from "../agent/fork-session.js";
-import {
-  useStreamConsumer,
-  styleColor,
-  type StreamStats,
-} from "../hooks/use-stream-consumer.js";
-import { formatDuration } from "../util/format.js";
-import { truncateAnsi } from "../util/ansi.js";
+import { type StreamStats, styleColor, useStreamConsumer } from "../hooks/use-stream-consumer.js";
 import { useTerminalSize } from "../hooks/use-terminal-size.js";
+import { truncateAnsi } from "../util/ansi.js";
+import { formatDuration } from "../util/format.js";
 
 /** Re-export StreamStats as SessionStats for backward compatibility. */
 export type SessionStats = StreamStats;
@@ -69,23 +65,23 @@ export function SessionStream({ handle, onStats, onDone, focused = false }: Sess
           {truncateAnsi(line.text, contentWidth)}
         </Text>
       ))}
-      {partial && !stats.done && (
-        <Text dimColor>{truncateAnsi(partial, contentWidth)}</Text>
-      )}
+      {partial && !stats.done && <Text dimColor>{truncateAnsi(partial, contentWidth)}</Text>}
       {!stats.done && (
         <Text dimColor>
-          {spinnerFrame} turn {stats.turns || 1}{stats.lastTool ? ` · ${toolLabel(stats.lastTool)}` : ""} | {formatDuration(stats.durationMs)}
+          {spinnerFrame} turn {stats.turns || 1}
+          {stats.lastTool ? ` · ${toolLabel(stats.lastTool)}` : ""} |{" "}
+          {formatDuration(stats.durationMs)}
         </Text>
       )}
       {stats.done && !stats.error && (
         <Text>
-          <Text color="green">✓ {stats.turns} turns | ${stats.cost.toFixed(2)} | {formatDuration(stats.durationMs)}</Text>
+          <Text color="green">
+            ✓ {stats.turns} turns | ${stats.cost.toFixed(2)} | {formatDuration(stats.durationMs)}
+          </Text>
           {scrollInfo ? <Text dimColor>{scrollInfo}</Text> : null}
         </Text>
       )}
-      {stats.done && stats.error && (
-        <Text color="red">✗ Error: {stats.error}</Text>
-      )}
+      {stats.done && stats.error && <Text color="red">✗ Error: {stats.error}</Text>}
     </Box>
   );
 }
