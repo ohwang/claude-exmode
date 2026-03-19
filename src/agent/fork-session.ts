@@ -52,13 +52,20 @@ export interface DisplayLine {
   style: "text" | "tool" | "summary" | "status";
 }
 
+/** Truncate a string to maxLen, appending "…" if truncated. */
+function truncate(s: string, maxLen: number): string {
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
+}
+
 /** Extract displayable lines from an SDKMessage, mimicking Claude Code's output style. */
 export function extractDisplay(msg: SDKMessage): DisplayLine[] {
   const m = msg as any;
 
   // tool_use_summary — compact tool descriptions like Claude Code shows
   if (msg.type === "tool_use_summary") {
-    return [{ text: m.summary, style: "summary" }];
+    // Summaries can be multi-line; take the first line only for the display
+    const firstLine = (m.summary ?? "").split("\n")[0];
+    return [{ text: truncate(firstLine, 200), style: "summary" }];
   }
 
   // Assistant message — only extract tool references.
@@ -86,9 +93,18 @@ export function extractDisplay(msg: SDKMessage): DisplayLine[] {
     }
   }
 
-  // system messages — show init info
-  if (msg.type === "system" && m.subtype === "init") {
-    return [{ text: `Session started (model: ${m.model ?? "unknown"})`, style: "status" }];
+  // system messages
+  if (msg.type === "system") {
+    if (m.subtype === "init") {
+      return [{ text: `Session started (model: ${m.model ?? "unknown"})`, style: "status" }];
+    }
+    // Mid-stream system messages (reconnection, config changes, etc.)
+    if (m.message) {
+      return [{ text: truncate(String(m.message), 200), style: "status" }];
+    }
+    if (m.subtype) {
+      return [{ text: `[system: ${m.subtype}]`, style: "status" }];
+    }
   }
 
   return [];

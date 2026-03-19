@@ -54,9 +54,9 @@ function getToolName(item: DisplayLine): string | null {
 }
 
 function formatToolCounter(counts: Map<string, number>): string {
-  return [...counts.entries()]
-    .map(([name, count]) => (count > 1 ? `${name} (x${count})` : name))
-    .join(", ");
+  const parts = [...counts.entries()]
+    .map(([name, count]) => (count > 1 ? `${name} x${count}` : name));
+  return `[${parts.join(", ")}]`;
 }
 
 // --- Hook ---
@@ -109,7 +109,8 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
     function flushMdBlock() {
       const blockText = mdBlockBufRef.current;
       mdBlockBufRef.current = "";
-      inCodeBlockRef.current = false;
+      // Don't reset inCodeBlockRef here — it tracks state across blocks.
+      // It's only toggled by ``` fences in processTextLine.
 
       if (!blockText.trim()) return;
 
@@ -163,8 +164,12 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
           processTextLine(line);
         }
       }
-      // Partial = current incomplete line + current block buffer (shown as dim preview)
-      setPartial(mdBlockBufRef.current + textBufRef.current);
+      // Partial = last few lines of accumulated text (shown as dim preview).
+      // Only show the tail to avoid dumping raw markdown into the preview.
+      const combined = mdBlockBufRef.current + textBufRef.current;
+      const previewLines = combined.split("\n");
+      const tail = previewLines.slice(-3).join("\n");
+      setPartial(tail);
     }
 
     function addToolItem(toolName: string) {
@@ -195,6 +200,12 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
         mdBlockBufRef.current += textBufRef.current;
         textBufRef.current = "";
       }
+      // If we're still inside a fenced code block when flushing everything,
+      // close it so the markdown renderer doesn't choke on unterminated blocks.
+      if (inCodeBlockRef.current) {
+        mdBlockBufRef.current += "\n```\n";
+        inCodeBlockRef.current = false;
+      }
       // Render accumulated block
       flushMdBlock();
       setPartial("");
@@ -210,6 +221,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
       let turns = 0;
       let msgCount = 0;
       let displayCount = 0;
+      let lastMsgType = "";
       log.info(`StreamConsumer[${opts.label}]: starting`);
 
       for await (const msg of opts.query) {
@@ -220,7 +232,15 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
           log.debug(`StreamConsumer[${opts.label}]: msg #${msgCount} type=${msg.type}${msg.type === "result" ? ` subtype=${(msg as any).subtype}` : ""}`);
         }
 
-        if (msg.type === "assistant") turns++;
+        if (msg.type === "assistant") {
+          turns++;
+          // Add a visual separator between turns (after tool results → new assistant turn)
+          if (turns > 1 && lastMsgType !== "assistant" && lastMsgType !== "stream_event") {
+            flushAllText();
+            appendLines([{ text: `── turn ${turns} ──`, style: "status" }]);
+          }
+        }
+        if (msg.type !== "stream_event") lastMsgType = msg.type;
 
         const display = extractDisplay(msg);
         if (display.length > 0) displayCount++;
@@ -236,12 +256,14 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
                 processTextLine(line);
               }
             }
-            setPartial(mdBlockBufRef.current + textBufRef.current);
+            // Show tail of accumulated text as preview
+            const combined = mdBlockBufRef.current + textBufRef.current;
+            const pLines = combined.split("\n");
+            setPartial(pLines.slice(-3).join("\n"));
           } else {
             // Non-text item: flush all pending text + block through markdown
             if (textBufRef.current || mdBlockBufRef.current) {
               if (textBufRef.current) {
-                outputBufRef.current; // already tracked above
                 mdBlockBufRef.current += textBufRef.current;
                 textBufRef.current = "";
               }

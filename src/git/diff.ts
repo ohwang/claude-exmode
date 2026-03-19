@@ -9,6 +9,8 @@ export interface DiffStats {
   changedFiles: string[];
   /** Untracked files in the worktree (not committed). */
   untrackedFiles: string[];
+  /** Files with uncommitted modifications in the worktree working tree. */
+  dirtyFiles: string[];
 }
 
 /** Promise wrapper around execFile. Resolves to trimmed stdout, or fallback on error. */
@@ -32,16 +34,20 @@ function gitExec(args: string[], cwd: string, fallback: string = ""): Promise<st
 export async function collectDiff(projectDir: string, branch: string, worktreePath?: string): Promise<DiffStats> {
   log.info(`collectDiff: comparing HEAD...${branch}`);
 
-  const promises: [Promise<string>, Promise<string>, Promise<string>, Promise<string>] = [
+  const promises: [Promise<string>, Promise<string>, Promise<string>, Promise<string>, Promise<string>] = [
     gitExec(["diff", "--stat", `HEAD...${branch}`], projectDir),
     gitExec(["diff", "--name-only", `HEAD...${branch}`], projectDir),
     gitExec(["diff", "--numstat", `HEAD...${branch}`], projectDir),
     worktreePath
       ? gitExec(["-C", worktreePath, "ls-files", "--others", "--exclude-standard"], worktreePath)
       : Promise.resolve(""),
+    // Detect uncommitted (dirty) changes in the worktree working tree
+    worktreePath
+      ? gitExec(["-C", worktreePath, "diff", "--name-only"], worktreePath)
+      : Promise.resolve(""),
   ];
 
-  const [diffStat, nameOnlyRaw, numstatRaw, untrackedRaw] = await Promise.all(promises);
+  const [diffStat, nameOnlyRaw, numstatRaw, untrackedRaw, dirtyRaw] = await Promise.all(promises);
 
   const changedFiles = nameOnlyRaw ? nameOnlyRaw.split("\n") : [];
 
@@ -56,16 +62,23 @@ export async function collectDiff(projectDir: string, branch: string, worktreePa
   }
 
   const untrackedFiles = untrackedRaw ? untrackedRaw.split("\n") : [];
+  // Dirty files = uncommitted modifications (staged or unstaged) in the worktree.
+  // Exclude files already in changedFiles or untrackedFiles to avoid double-counting.
+  const committedSet = new Set([...changedFiles, ...untrackedFiles]);
+  const dirtyFiles = dirtyRaw
+    ? dirtyRaw.split("\n").filter((f) => f && !committedSet.has(f))
+    : [];
 
   const result: DiffStats = {
-    filesChanged: changedFiles.length + untrackedFiles.length,
+    filesChanged: changedFiles.length + untrackedFiles.length + dirtyFiles.length,
     insertions,
     deletions,
     diffStat,
-    changedFiles: [...changedFiles, ...untrackedFiles],
+    changedFiles: [...changedFiles, ...untrackedFiles, ...dirtyFiles],
     untrackedFiles,
+    dirtyFiles,
   };
 
-  log.info(`collectDiff: ${branch} — ${result.filesChanged} files (+${untrackedFiles.length} untracked), +${result.insertions}/-${result.deletions}`);
+  log.info(`collectDiff: ${branch} — ${result.filesChanged} files (+${untrackedFiles.length} untracked, ${dirtyFiles.length} dirty), +${result.insertions}/-${result.deletions}`);
   return result;
 }

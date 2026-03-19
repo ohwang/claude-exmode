@@ -38,46 +38,59 @@ function wrapLines(text: string, maxWidth: number): string[] {
 function buildPaneContent(stats: SessionStats, diff: DiffStats, contentWidth: number): string[] {
   const lines: string[] = [];
 
+  // --- Stats header ---
   if (stats.error) {
-    lines.push("STATUS: ERROR");
-    lines.push(...wrapLines(`Error: ${stats.error}`, contentWidth));
-    lines.push("");
+    lines.push("✗ ERROR");
+    lines.push(...wrapLines(`  ${stats.error}`, contentWidth));
+  } else if (stats.done) {
+    lines.push(`✓ Done — ${stats.turns} turns | $${stats.cost.toFixed(2)} | ${formatDuration(stats.durationMs)}`);
   } else {
-    lines.push("STATUS: Completed");
+    lines.push(`… ${stats.turns} turns | ${formatDuration(stats.durationMs)}`);
   }
 
-  lines.push(`Turns: ${stats.turns}  Cost: $${stats.cost.toFixed(2)}  Duration: ${formatDuration(stats.durationMs)}`);
-
-  const trackedCount = diff.filesChanged - diff.untrackedFiles.length;
+  // --- File changes ---
+  const trackedCount = diff.filesChanged - diff.untrackedFiles.length - (diff.dirtyFiles?.length ?? 0);
   if (diff.filesChanged > 0) {
-    let fileLine = `Files: ${diff.filesChanged} changed (+${diff.insertions}/-${diff.deletions})`;
+    let fileLine = `  ${diff.filesChanged} file${diff.filesChanged !== 1 ? "s" : ""} changed (+${diff.insertions}/-${diff.deletions})`;
     if (diff.untrackedFiles.length > 0) {
-      fileLine += ` [${diff.untrackedFiles.length} new]`;
+      fileLine += `, ${diff.untrackedFiles.length} new`;
+    }
+    if (diff.dirtyFiles?.length) {
+      fileLine += `, ${diff.dirtyFiles.length} uncommitted`;
     }
     lines.push(fileLine);
   } else {
-    lines.push("No files changed");
+    lines.push("  No files changed");
   }
+  lines.push("");
 
   if (trackedCount > 0) {
-    lines.push("");
     lines.push("── Changed files ──");
+    const skipSet = new Set([...diff.untrackedFiles, ...(diff.dirtyFiles ?? [])]);
     for (const f of diff.changedFiles) {
-      if (!diff.untrackedFiles.includes(f)) {
+      if (!skipSet.has(f)) {
         lines.push(`  ${f}`);
       }
     }
+    lines.push("");
   }
   if (diff.untrackedFiles.length > 0) {
-    lines.push("");
     lines.push("── New files ──");
     for (const f of diff.untrackedFiles) {
       lines.push(`  ${f}`);
     }
+    lines.push("");
+  }
+  if (diff.dirtyFiles?.length) {
+    lines.push("── Uncommitted ──");
+    for (const f of diff.dirtyFiles) {
+      lines.push(`  ${f}`);
+    }
+    lines.push("");
   }
 
-  lines.push("");
-  lines.push("── Session output ──");
+  // --- Session output ---
+  lines.push("── Output ──");
   if (stats.output) {
     try {
       const rendered = renderMarkdown(stats.output, contentWidth);
@@ -89,7 +102,7 @@ function buildPaneContent(stats: SessionStats, diff: DiffStats, contentWidth: nu
       }
     }
   } else {
-    lines.push("(no output captured)");
+    lines.push("  (no output captured)");
   }
 
   return lines;
