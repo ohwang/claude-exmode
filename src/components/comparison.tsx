@@ -4,7 +4,7 @@ import type { SessionStats } from "./session-stream.js";
 import type { DiffStats } from "../git/diff.js";
 import type { JudgeResult } from "./judge-view.js";
 import { TopBorder } from "./split-pane.js";
-import { formatDuration } from "../hooks/use-stream-consumer.js";
+import { formatDuration } from "../util/format.js";
 import { renderMarkdown } from "../util/markdown.js";
 import { visibleLength, wrapAnsi, truncateAnsi } from "../util/ansi.js";
 import { useTerminalSize } from "../hooks/use-terminal-size.js";

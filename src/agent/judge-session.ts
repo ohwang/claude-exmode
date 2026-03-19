@@ -2,6 +2,7 @@ import { query, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { log } from "../util/logger.js";
 import type { SessionStats } from "../components/session-stream.js";
 import type { DiffStats } from "../git/diff.js";
+import { formatStats } from "../util/format.js";
 
 export interface JudgeConfig {
   parentSessionId: string;
@@ -20,25 +21,6 @@ export interface JudgeHandle {
   query: Query;
 }
 
-function formatStats(label: string, stats: SessionStats, diff: DiffStats): string {
-  const lines = [
-    `  Status: ${stats.error ? `ERROR — ${stats.error}` : "completed"}`,
-    `  Turns: ${stats.turns}, Cost: $${stats.cost.toFixed(2)}, Duration: ${formatDuration(stats.durationMs)}`,
-    `  Files changed: ${diff.filesChanged} (+${diff.insertions}/-${diff.deletions})`,
-  ];
-  if (diff.changedFiles.length > 0) {
-    lines.push(`  Changed files: ${diff.changedFiles.join(", ")}`);
-  }
-  return lines.join("\n");
-}
-
-function formatDuration(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  return `${m}m ${s % 60}s`;
-}
-
 function buildJudgePrompt(config: JudgeConfig): string {
   const sections: string[] = [];
 
@@ -55,10 +37,10 @@ ${config.promptB}`);
   sections.push(`## Execution Results
 
 **Approach A:**
-${formatStats("A", config.statsA, config.diffA)}
+${formatStats(config.statsA, config.diffA)}
 
 **Approach B:**
-${formatStats("B", config.statsB, config.diffB)}`);
+${formatStats(config.statsB, config.diffB)}`);
 
   sections.push(`## Worktree Locations
 

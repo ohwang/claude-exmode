@@ -4,9 +4,9 @@ import type { SessionHandle } from "../agent/fork-session.js";
 import {
   useStreamConsumer,
   styleColor,
-  formatDuration,
   type StreamStats,
 } from "../hooks/use-stream-consumer.js";
+import { formatDuration } from "../util/format.js";
 import { truncateAnsi } from "../util/ansi.js";
 import { useTerminalSize } from "../hooks/use-terminal-size.js";
 

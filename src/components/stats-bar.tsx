@@ -1,7 +1,7 @@
 import React from "react";
 import { Box, Text } from "ink";
 import type { SessionStats } from "./session-stream.js";
-import { formatDuration } from "../hooks/use-stream-consumer.js";
+import { formatDuration } from "../util/format.js";
 
 interface StatsBarProps {
   a: SessionStats | null;

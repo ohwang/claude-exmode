@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../util/logger.js";
 
@@ -69,10 +69,6 @@ export function readMarker(): MarkerFile | null {
 
   log.debug("readMarker: valid marker found");
   return marker;
-}
-
-export function writeMarker(marker: MarkerFile): void {
-  writeFileSync(markerPath(), JSON.stringify(marker, null, 2), "utf-8");
 }
 
 export function deleteMarker(): void {

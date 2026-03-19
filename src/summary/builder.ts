@@ -3,13 +3,7 @@ import type { DiffStats } from "../git/diff.js";
 import type { MergeResult } from "../git/merge.js";
 import type { JudgeResult } from "../components/judge-view.js";
 import type { StreamStats } from "../hooks/use-stream-consumer.js";
-
-function formatDuration(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  return `${m}m ${s % 60}s`;
-}
+import { formatDuration } from "../util/format.js";
 
 interface BuildSummaryInput {
   winner: "A" | "B" | "combine";
