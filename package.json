@@ -13,7 +13,8 @@
     "cli": "node dist/cli.mjs",
     "lint": "biome check src/",
     "lint:fix": "biome check --write src/",
-    "format": "biome format --write src/"
+    "format": "biome format --write src/",
+    "prepare": "simple-git-hooks"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.77",
@@ -29,7 +30,16 @@
     "@types/node": "25.3.0",
     "@types/react": "19.2.14",
     "esbuild": "0.27.3",
+    "lint-staged": "16.4.0",
+    "simple-git-hooks": "2.13.1",
     "typescript": "5.9.3",
     "vitest": "^4.1.0"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "npx lint-staged"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": "biome check --write --no-errors-on-unmatched",
+    "*.json": "biome format --write --no-errors-on-unmatched"
   }
 }
