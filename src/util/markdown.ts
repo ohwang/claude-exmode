@@ -7,7 +7,21 @@ const markedCache = new Map<number, Marked>();
 function getMarked(width: number): Marked {
   let md = markedCache.get(width);
   if (!md) {
-    md = new Marked(markedTerminal({ width, reflowText: true, tab: 2 }));
+    const config = markedTerminal({ width, reflowText: true, tab: 2 });
+    // Patch marked-terminal bug: its `text` renderer uses raw `.text` instead of
+    // parsing inline tokens, so bold/italic/code inside tight list items is raw.
+    const origText = config.renderer.text;
+    config.renderer.text = function (
+      this: { parser: { parseInline: (t: unknown[]) => string } },
+      token: string | { text: string; tokens?: unknown[] },
+    ) {
+      if (typeof token === "object" && token.tokens) {
+        const rendered = this.parser.parseInline(token.tokens);
+        return origText.call(this, rendered);
+      }
+      return origText.call(this, token);
+    };
+    md = new Marked(config);
     markedCache.set(width, md);
   }
   return md;

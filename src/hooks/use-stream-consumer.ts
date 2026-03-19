@@ -16,6 +16,7 @@ export interface StreamStats {
   done: boolean;
   error: string | null;
   output: string;
+  lastTool: string;
 }
 
 export interface StreamConsumerResult {
@@ -67,7 +68,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
   const [lines, setLines] = useState<DisplayLine[]>([]);
   const [partial, setPartial] = useState("");
   const [stats, setStats] = useState<StreamStats>({
-    turns: 0, cost: 0, durationMs: 0, done: false, error: null, output: "",
+    turns: 0, cost: 0, durationMs: 0, done: false, error: null, output: "", lastTool: "",
   });
   const [scroll, setScroll] = useState<number | null>(null);
 
@@ -77,6 +78,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
   const inCodeBlockRef = useRef(false); // inside fenced code block
   const toolCountsRef = useRef<Map<string, number>>(new Map());
   const inToolStreakRef = useRef(false);
+  const lastToolRef = useRef("");
   const contentWidthRef = useRef(opts.contentWidth);
   contentWidthRef.current = opts.contentWidth;
 
@@ -148,7 +150,18 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
         // Include trailing newline in the block for proper rendering
         mdBlockBufRef.current += "\n";
         flushMdBlock();
+        // Preserve the blank line so paragraph spacing isn't swallowed
+        appendLines([{ text: " ", style: "text" as const }]);
       } else {
+        // Flush before structural transitions (headings, HRs) so they don't
+        // concatenate with the previous block when there's no blank line.
+        if (
+          !inCodeBlockRef.current &&
+          mdBlockBufRef.current.trim() &&
+          /^#{1,6}\s/.test(lineText)
+        ) {
+          flushMdBlock();
+        }
         // Accumulate line in block buffer
         mdBlockBufRef.current += lineText + "\n";
       }
@@ -234,10 +247,10 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
 
         if (msg.type === "assistant") {
           turns++;
-          // Add a visual separator between turns (after tool results → new assistant turn)
+          // Flush text between turns but don't add separator lines —
+          // turn count is shown in the spinner/status bar instead.
           if (turns > 1 && lastMsgType !== "assistant" && lastMsgType !== "stream_event") {
             flushAllText();
-            appendLines([{ text: `── turn ${turns} ──`, style: "status" }]);
           }
         }
         if (msg.type !== "stream_event") lastMsgType = msg.type;
@@ -275,7 +288,10 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
             }
             const toolName = getToolName(item);
             if (toolName) {
-              addToolItem(toolName);
+              // Track latest tool for the spinner but don't add display lines
+              lastToolRef.current = toolName;
+            } else if (item.style === "status" && item.text.startsWith("[system:")) {
+              // Skip system subtype lines (e.g. [system: task_progress]) — noise
             } else {
               inToolStreakRef.current = false;
               toolCountsRef.current.clear();
@@ -295,6 +311,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
             done: true,
             error: result.is_error ? (result.errors?.[0] ?? "Unknown error") : null,
             output: outputBufRef.current.trim(),
+            lastTool: lastToolRef.current,
           };
           log.info(`StreamConsumer[${opts.label}]: completed — turns=${finalStats.turns}, cost=$${finalStats.cost.toFixed(2)}, output=${finalStats.output.length} chars, displayItems=${displayCount}, msgs=${msgCount}`);
           setStats(finalStats);
@@ -313,6 +330,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
             done: false,
             error: null,
             output: outputBufRef.current,
+            lastTool: lastToolRef.current,
           };
           setStats(current);
           onStatsRef.current?.(current);
@@ -331,6 +349,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
           done: true,
           error: null,
           output: outputBufRef.current.trim(),
+          lastTool: lastToolRef.current,
         };
         setStats(finalStats);
         onStatsRef.current?.(finalStats);
@@ -342,6 +361,7 @@ export function useStreamConsumer(opts: StreamConsumerOptions): StreamConsumerRe
         turns: 0, cost: 0, durationMs: Date.now() - startTime,
         done: true, error: String(err.message ?? err),
         output: outputBufRef.current.trim(),
+        lastTool: lastToolRef.current,
       };
       setStats(errorStats);
       onStatsRef.current?.(errorStats);

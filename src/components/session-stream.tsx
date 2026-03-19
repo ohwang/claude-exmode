@@ -49,6 +49,22 @@ function truncateAnsi(s: string, maxVisible: number): string {
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+const TOOL_LABELS: Record<string, string> = {
+  Read: "Reading file",
+  Write: "Writing file",
+  Edit: "Editing file",
+  Bash: "Running command",
+  Grep: "Searching code",
+  Glob: "Finding files",
+  Agent: "Running agent",
+  WebSearch: "Searching web",
+  WebFetch: "Fetching page",
+};
+
+function toolLabel(name: string): string {
+  return TOOL_LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+}
+
 export function SessionStream({ handle, onStats, onDone, focused = false }: SessionStreamProps) {
   const { stdout } = useStdout();
   const termWidth = stdout?.columns ?? 120;
@@ -85,7 +101,7 @@ export function SessionStream({ handle, onStats, onDone, focused = false }: Sess
       )}
       {!stats.done && (
         <Text dimColor>
-          {spinnerFrame} {stats.turns > 0 ? `${stats.turns} turns` : "starting"} | {formatDuration(stats.durationMs)}
+          {spinnerFrame} turn {stats.turns || 1}{stats.lastTool ? ` · ${toolLabel(stats.lastTool)}` : ""} | {formatDuration(stats.durationMs)}
         </Text>
       )}
       {stats.done && !stats.error && (

@@ -1,5 +1,6 @@
 import React from "react";
 import { Box, Text, useStdout } from "ink";
+import { visibleLength } from "../util/ansi.js";
 
 interface SplitPaneProps {
   left: React.ReactNode;
@@ -15,7 +16,7 @@ export function TopBorder({ title, width, color }: { title: string; width: numbe
   const prefix = "╭─ ";
   const suffix = "╮";
   const afterTitle = " ";
-  const fillLen = Math.max(0, width - prefix.length - title.length - afterTitle.length - suffix.length);
+  const fillLen = Math.max(0, width - prefix.length - visibleLength(title) - afterTitle.length - suffix.length);
   return (
     <Text color={color}>
       {prefix}<Text bold>{title}</Text>{afterTitle}{"─".repeat(fillLen)}{suffix}
