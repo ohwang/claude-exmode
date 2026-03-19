@@ -2,7 +2,8 @@
   "name": "claude-exmode",
   "version": "0.1.0",
   "type": "module",
-  "description": "Fork-and-compare experiment runner for Claude Code",
+  "description": "Just-in-time A/B experiments for Claude Code",
+  "license": "MIT",
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",

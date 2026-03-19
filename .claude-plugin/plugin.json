@@ -1,5 +1,9 @@
 {
   "name": "claude-exmode",
-  "description": "Fork-and-compare experiment runner for Claude Code",
-  "version": "0.1.0"
+  "description": "Just-in-time A/B experiments for Claude Code",
+  "version": "0.1.0",
+  "author": { "name": "Odin Wang" },
+  "repository": "https://github.com/ohwang/claude-exmode",
+  "license": "MIT",
+  "keywords": ["experiment", "fork", "compare", "worktree"]
 }
