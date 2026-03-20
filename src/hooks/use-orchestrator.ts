@@ -1,5 +1,5 @@
 import { useApp, useInput } from "ink";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type CombineHandle, launchCombineSession } from "../agent/combine-session.js";
 import { launchForkedSession, type SessionHandle } from "../agent/fork-session.js";
 import { type JudgeHandle, launchJudgeSession } from "../agent/judge-session.js";
@@ -18,15 +18,39 @@ import { buildSummary } from "../summary/builder.js";
 import { log } from "../util/logger.js";
 import { registerCleanup } from "../util/signal-cleanup.js";
 
-/** Result from the orchestrator — either a final summary, or a request to edit a prompt. */
+/** Serializable snapshot of comparison state — used to preserve state across zen editor round-trips. */
+export interface ComparisonSnapshot {
+  prompts: { a: string; b: string };
+  statsA: SessionStats;
+  statsB: SessionStats;
+  diffA: DiffStats;
+  diffB: DiffStats;
+  worktreePaths: { a: string; b: string };
+  worktreeBranches: { a: string; b: string };
+  judgeResult: JudgeResult | null;
+}
+
+/** Result from the orchestrator — either a final summary, or a request to edit. */
 export type AppResult =
   | { type: "exit"; summary: string }
-  | { type: "edit"; which: "a" | "b"; prompts: { a: string; b: string } };
+  | { type: "edit"; which: "a" | "b"; prompts: { a: string; b: string } }
+  | {
+      type: "edit-judge";
+      criteria: string;
+      selectedIndex: number;
+      snapshot: ComparisonSnapshot;
+    };
 
 interface UseOrchestratorOptions {
   marker: MarkerFile;
   initialPrompts: { a: string; b: string };
   onResult: (result: AppResult) => void;
+  /** Restored snapshot when returning from judge criteria editing. */
+  restoredSnapshot?: ComparisonSnapshot;
+  /** Pre-loaded judge criteria text (after zen editor edit). */
+  initialJudgeCriteria?: string;
+  /** Which template was selected before editing. */
+  initialJudgeSetupIndex?: number;
 }
 
 export interface AdoptionError {
@@ -55,35 +79,74 @@ export interface OrchestratorState {
   handleExecutionComplete: (statsA: SessionStats, statsB: SessionStats) => Promise<void>;
   handleJudgeComplete: (result: JudgeResult) => void;
   handleCombineComplete: (result: CombineResult) => void;
+  // Judge setup
+  judgeCriteria: string | null;
+  judgeSetupIndex: number;
+  handleJudgeLaunch: (criteria: string) => void;
+  handleJudgeEdit: (criteria: string, selectedIndex: number) => void;
+  handleJudgeSetupCancel: () => void;
 }
 
 export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState {
-  const { marker, initialPrompts, onResult } = opts;
+  const {
+    marker,
+    initialPrompts,
+    onResult,
+    restoredSnapshot,
+    initialJudgeCriteria,
+    initialJudgeSetupIndex,
+  } = opts;
   const { exit } = useApp();
 
-  const [phase, setPhase] = useState<Phase>("review");
+  // If we have a restored snapshot, start in judge-setup phase
+  const hasSnapshot = !!restoredSnapshot;
+  const [phase, setPhase] = useState<Phase>(hasSnapshot ? "judge-setup" : "review");
   const [prompts] = useState(initialPrompts);
   const [exited, setExited] = useState(false);
 
   // Execution state
   const [handleA, setHandleA] = useState<SessionHandle | null>(null);
   const [handleB, setHandleB] = useState<SessionHandle | null>(null);
-  const worktreesRef = useRef<WorktreePair | null>(null);
+  const worktreesRef = useRef<WorktreePair | null>(
+    restoredSnapshot
+      ? {
+          a: {
+            path: restoredSnapshot.worktreePaths.a,
+            branch: restoredSnapshot.worktreeBranches.a,
+          },
+          b: {
+            path: restoredSnapshot.worktreePaths.b,
+            branch: restoredSnapshot.worktreeBranches.b,
+          },
+        }
+      : null,
+  );
   const hadStashRef = useRef(false);
-  const stashPoppedRef = useRef(false);
+  // When restoring from snapshot, stash was already popped in the original execution
+  const stashPoppedRef = useRef(hasSnapshot);
   const cleanHeadShaRef = useRef("");
   const seedShaRef = useRef<string | undefined>(undefined);
   const deregisterCleanupRef = useRef<(() => void) | null>(null);
 
-  // Comparison state
-  const [finalStatsA, setFinalStatsA] = useState<SessionStats | null>(null);
-  const [finalStatsB, setFinalStatsB] = useState<SessionStats | null>(null);
-  const [diffA, setDiffA] = useState<DiffStats | null>(null);
-  const [diffB, setDiffB] = useState<DiffStats | null>(null);
+  // Comparison state — restore from snapshot if available
+  const [finalStatsA, setFinalStatsA] = useState<SessionStats | null>(
+    restoredSnapshot?.statsA ?? null,
+  );
+  const [finalStatsB, setFinalStatsB] = useState<SessionStats | null>(
+    restoredSnapshot?.statsB ?? null,
+  );
+  const [diffA, setDiffA] = useState<DiffStats | null>(restoredSnapshot?.diffA ?? null);
+  const [diffB, setDiffB] = useState<DiffStats | null>(restoredSnapshot?.diffB ?? null);
 
   // Judge state
   const [judgeHandle, setJudgeHandle] = useState<JudgeHandle | null>(null);
-  const [judgeResult, setJudgeResult] = useState<JudgeResult | null>(null);
+  const [judgeResult, setJudgeResult] = useState<JudgeResult | null>(
+    restoredSnapshot?.judgeResult ?? null,
+  );
+
+  // Judge setup state
+  const [judgeCriteria, setJudgeCriteria] = useState<string | null>(initialJudgeCriteria ?? null);
+  const [judgeSetupIndex, setJudgeSetupIndex] = useState(initialJudgeSetupIndex ?? 0);
 
   // Combine state
   const [combineHandle, setCombineHandle] = useState<CombineHandle | null>(null);
@@ -94,6 +157,19 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
 
   // Diagnostic overlay
   const [showDiagnostic, setShowDiagnostic] = useState(false);
+
+  // Register cleanup for restored worktrees (from snapshot round-trip)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only effect — snapshot state is fixed at init
+  useEffect(() => {
+    if (hasSnapshot && worktreesRef.current && !deregisterCleanupRef.current) {
+      deregisterCleanupRef.current = registerCleanup(() => {
+        if (worktreesRef.current) {
+          cleanupWorktrees(marker.project_dir, worktreesRef.current);
+          worktreesRef.current = null;
+        }
+      });
+    }
+  }, []);
 
   // --- Input handling ---
 
@@ -134,7 +210,8 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
       } else if (input === "b") {
         adoptWinner("B");
       } else if (input === "J") {
-        startJudge();
+        // Go to judge-setup instead of launching directly
+        setPhase("judge-setup");
       } else if (input === "C") {
         startCombine();
       } else if (key.escape) {
@@ -143,6 +220,8 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
         onResult({ type: "exit", summary: "" });
         exit();
       }
+    } else if (phase === "judge-setup") {
+      // Input is handled by JudgeSetup component — skip orchestrator handling
     } else if (phase === "judging") {
       if (input === "c" && key.ctrl) {
         interruptJudge();
@@ -264,14 +343,14 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
     }
   }
 
-  function startJudge() {
+  function startJudgeWithCriteria(criteria: string) {
     const pair = worktreesRef.current;
     if (!pair || !finalStatsA || !finalStatsB || !diffA || !diffB) {
       log.warn("startJudge: missing state — cannot launch judge");
       return;
     }
 
-    log.info("Launching AI judge session");
+    log.info(`Launching AI judge session with criteria (${criteria.length} chars)`);
     try {
       const handle = launchJudgeSession({
         parentSessionId: marker.parent_session_id,
@@ -284,12 +363,59 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
         diffB,
         worktreePathA: pair.a.path,
         worktreePathB: pair.b.path,
+        criteria,
       });
       setJudgeHandle(handle);
       setPhase("judging");
     } catch (err) {
       log.error(`Failed to launch judge: ${err}`);
     }
+  }
+
+  // --- Judge setup handlers ---
+
+  function handleJudgeLaunch(criteria: string) {
+    setJudgeCriteria(criteria);
+    startJudgeWithCriteria(criteria);
+  }
+
+  function handleJudgeEdit(criteria: string, selectedIndex: number) {
+    const pair = worktreesRef.current;
+    if (!pair || !finalStatsA || !finalStatsB || !diffA || !diffB) {
+      log.warn("handleJudgeEdit: missing state — cannot edit");
+      return;
+    }
+
+    setJudgeSetupIndex(selectedIndex);
+
+    // Build snapshot so state can be restored after zen editor round-trip
+    const snapshot: ComparisonSnapshot = {
+      prompts,
+      statsA: finalStatsA,
+      statsB: finalStatsB,
+      diffA,
+      diffB,
+      worktreePaths: { a: pair.a.path, b: pair.b.path },
+      worktreeBranches: { a: pair.a.branch, b: pair.b.branch },
+      judgeResult,
+    };
+
+    // Deregister cleanup so worktrees survive the app restart
+    deregisterCleanupRef.current?.();
+    deregisterCleanupRef.current = null;
+
+    setExited(true);
+    onResult({
+      type: "edit-judge",
+      criteria,
+      selectedIndex,
+      snapshot,
+    });
+    exit();
+  }
+
+  function handleJudgeSetupCancel() {
+    setPhase("comparing");
   }
 
   function interruptJudge() {
@@ -536,5 +662,11 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
     handleExecutionComplete,
     handleJudgeComplete,
     handleCombineComplete,
+    // Judge setup
+    judgeCriteria,
+    judgeSetupIndex,
+    handleJudgeLaunch,
+    handleJudgeEdit,
+    handleJudgeSetupCancel,
   };
 }

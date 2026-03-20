@@ -7,11 +7,16 @@ import { CombineView } from "./components/combine-view.js";
 import { Comparison } from "./components/comparison.js";
 import { Diagnostic } from "./components/diagnostic.js";
 import { Execution } from "./components/execution.js";
+import { JudgeSetup } from "./components/judge-setup.js";
 import { JudgeView } from "./components/judge-view.js";
 import { KeyHint } from "./components/key-hint.js";
 import { PromptReview } from "./components/prompt-review.js";
 import { ZenEditorApp } from "./components/zen-editor.js";
-import { type AppResult, useOrchestrator } from "./hooks/use-orchestrator.js";
+import {
+  type AppResult,
+  type ComparisonSnapshot,
+  useOrchestrator,
+} from "./hooks/use-orchestrator.js";
 import type { MarkerFile } from "./marker/protocol.js";
 import type { ClaudeSession } from "./util/discover-session.js";
 import { log } from "./util/logger.js";
@@ -25,9 +30,23 @@ interface AppProps {
   initialPrompts: { a: string; b: string };
   discoveredSession: ClaudeSession | null;
   onResult: (result: AppResult) => void;
+  /** Restored snapshot when returning from judge criteria editing. */
+  restoredSnapshot?: ComparisonSnapshot;
+  /** Pre-loaded judge criteria text (after zen editor). */
+  initialJudgeCriteria?: string;
+  /** Which template was selected before editing. */
+  initialJudgeSetupIndex?: number;
 }
 
-function App({ marker, initialPrompts, discoveredSession, onResult }: AppProps) {
+function App({
+  marker,
+  initialPrompts,
+  discoveredSession,
+  onResult,
+  restoredSnapshot,
+  initialJudgeCriteria,
+  initialJudgeSetupIndex,
+}: AppProps) {
   const {
     phase,
     prompts,
@@ -47,7 +66,19 @@ function App({ marker, initialPrompts, discoveredSession, onResult }: AppProps) 
     handleExecutionComplete,
     handleJudgeComplete,
     handleCombineComplete,
-  } = useOrchestrator({ marker, initialPrompts, onResult });
+    judgeCriteria,
+    judgeSetupIndex,
+    handleJudgeLaunch,
+    handleJudgeEdit,
+    handleJudgeSetupCancel,
+  } = useOrchestrator({
+    marker,
+    initialPrompts,
+    onResult,
+    restoredSnapshot,
+    initialJudgeCriteria,
+    initialJudgeSetupIndex,
+  });
 
   return (
     <Box flexDirection="column" width="100%" height="100%">
@@ -98,6 +129,16 @@ function App({ marker, initialPrompts, discoveredSession, onResult }: AppProps) 
             />
           )}
 
+          {phase === "judge-setup" && (
+            <JudgeSetup
+              initialCriteria={judgeCriteria ?? undefined}
+              initialSelectedIndex={judgeSetupIndex}
+              onLaunch={handleJudgeLaunch}
+              onEdit={handleJudgeEdit}
+              onCancel={handleJudgeSetupCancel}
+            />
+          )}
+
           {phase === "judging" && judgeHandle && (
             <JudgeView handle={judgeHandle} onComplete={handleJudgeComplete} />
           )}
@@ -143,6 +184,9 @@ export async function runApp(
   discoveredSession?: ClaudeSession | null,
 ): Promise<string> {
   let prompts = { ...marker.prompts };
+  let restoredSnapshot: ComparisonSnapshot | undefined;
+  let initialJudgeCriteria: string | undefined;
+  let initialJudgeSetupIndex: number | undefined;
 
   // eslint-disable-next-line no-constant-condition
   while (true) {
@@ -154,10 +198,18 @@ export async function runApp(
         initialPrompts={prompts}
         discoveredSession={discoveredSession ?? null}
         onResult={(r) => (appResult = r)}
+        restoredSnapshot={restoredSnapshot}
+        initialJudgeCriteria={initialJudgeCriteria}
+        initialJudgeSetupIndex={initialJudgeSetupIndex}
       />,
     );
     await ink.start();
     await ink.waitUntilExit();
+
+    // Clear snapshot state so it's not reused on next iteration (unless set again below)
+    restoredSnapshot = undefined;
+    initialJudgeCriteria = undefined;
+    initialJudgeSetupIndex = undefined;
 
     const result = appResult as AppResult | null;
 
@@ -165,27 +217,55 @@ export async function runApp(
       return result?.summary ?? "";
     }
 
-    const which = result.which;
-    prompts = { ...result.prompts };
-
     const { writeFileSync, mkdirSync } = await import("node:fs");
     mkdirSync(EXMODE_DIR, { recursive: true });
-    const tmpPath = join(EXMODE_DIR, `prompt-${which}.md`);
-    writeFileSync(tmpPath, prompts[which], "utf-8");
 
-    log.info(`Opening zen editor for prompt ${which.toUpperCase()}`);
-    const zenInk = withFullScreen(
-      <ZenEditorApp filePath={tmpPath} title={`Editing Prompt ${which.toUpperCase()}`} />,
-    );
-    await zenInk.start();
-    await zenInk.waitUntilExit();
+    if (result.type === "edit") {
+      const which = result.which;
+      prompts = { ...result.prompts };
 
-    try {
-      const edited = readFileSync(tmpPath, "utf-8");
-      prompts[which] = edited;
-      log.info(`Prompt ${which.toUpperCase()} edited — ${edited.length} chars`);
-    } catch {
-      log.warn(`Failed to read back edited prompt ${which}`);
+      const tmpPath = join(EXMODE_DIR, `prompt-${which}.md`);
+      writeFileSync(tmpPath, prompts[which], "utf-8");
+
+      log.info(`Opening zen editor for prompt ${which.toUpperCase()}`);
+      const zenInk = withFullScreen(
+        <ZenEditorApp filePath={tmpPath} title={`Editing Prompt ${which.toUpperCase()}`} />,
+      );
+      await zenInk.start();
+      await zenInk.waitUntilExit();
+
+      try {
+        const edited = readFileSync(tmpPath, "utf-8");
+        prompts[which] = edited;
+        log.info(`Prompt ${which.toUpperCase()} edited — ${edited.length} chars`);
+      } catch {
+        log.warn(`Failed to read back edited prompt ${which}`);
+      }
+    } else if (result.type === "edit-judge") {
+      // Edit judge criteria via zen editor, then restart in judge-setup with snapshot
+      const tmpPath = join(EXMODE_DIR, "judge-criteria.md");
+      writeFileSync(tmpPath, result.criteria, "utf-8");
+
+      log.info("Opening zen editor for judge criteria");
+      const zenInk = withFullScreen(
+        <ZenEditorApp filePath={tmpPath} title="Editing Judge Criteria" />,
+      );
+      await zenInk.start();
+      await zenInk.waitUntilExit();
+
+      let editedCriteria = result.criteria;
+      try {
+        editedCriteria = readFileSync(tmpPath, "utf-8");
+        log.info(`Judge criteria edited — ${editedCriteria.length} chars`);
+      } catch {
+        log.warn("Failed to read back edited judge criteria");
+      }
+
+      // Restore state for next iteration
+      prompts = { ...result.snapshot.prompts };
+      restoredSnapshot = result.snapshot;
+      initialJudgeCriteria = editedCriteria;
+      initialJudgeSetupIndex = result.selectedIndex;
     }
   }
 }
