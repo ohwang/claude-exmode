@@ -10,26 +10,44 @@ function markerPath(): string {
 
 const STALE_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
 
+/**
+ * Raw marker file as written to disk by the skill.
+ * Minimal — just prompts and timestamp. The binary resolves session/project/branch via PID walk.
+ */
+export interface RawMarkerFile {
+  created_at: string;
+  prompts: { a: string; b: string };
+  options?: MarkerOptions;
+}
+
+export interface MarkerOptions {
+  auto_approve?: boolean;
+  test_command?: string;
+  max_turns?: number;
+  max_budget_usd?: number;
+}
+
+/**
+ * Resolved marker — the internal type used throughout the app.
+ * Session fields are populated by index.tsx from the discovered parent session (PID walk).
+ */
 export interface MarkerFile {
-  version: 1;
   created_at: string;
   parent_session_id: string;
   project_dir: string;
   current_branch: string;
-  has_uncommitted: boolean;
   prompts: {
     a: string;
     b: string;
   };
-  options?: {
-    auto_approve?: boolean;
-    test_command?: string;
-    max_turns?: number;
-    max_budget_usd?: number;
-  };
+  options?: MarkerOptions;
 }
 
-export function readMarker(): MarkerFile | null {
+/**
+ * Read and validate the raw marker file from disk.
+ * Returns a partial marker — caller must resolve session fields before use.
+ */
+export function readMarker(): RawMarkerFile | null {
   const path = markerPath();
   log.debug(`readMarker: looking at ${path}`);
 
@@ -52,25 +70,7 @@ export function readMarker(): MarkerFile | null {
     return null;
   }
 
-  const marker = data as MarkerFile;
-
-  if (marker.version !== 1) {
-    log.warn(`readMarker: wrong version (${marker.version}), deleting`);
-    deleteMarker();
-    return null;
-  }
-
-  // Validate required fields
-  if (
-    typeof marker.parent_session_id !== "string" ||
-    !marker.parent_session_id ||
-    typeof marker.project_dir !== "string" ||
-    !marker.project_dir
-  ) {
-    log.warn("readMarker: missing required fields (parent_session_id or project_dir), deleting");
-    deleteMarker();
-    return null;
-  }
+  const marker = data as RawMarkerFile;
 
   // Validate prompts are non-empty strings
   if (
@@ -94,6 +94,26 @@ export function readMarker(): MarkerFile | null {
 
   log.debug("readMarker: valid marker found");
   return marker;
+}
+
+/**
+ * Resolve a raw marker into a full MarkerFile by filling in session fields
+ * discovered via PID walk.
+ */
+export function resolveMarker(
+  raw: RawMarkerFile,
+  sessionId: string,
+  projectDir: string,
+  currentBranch: string,
+): MarkerFile {
+  return {
+    created_at: raw.created_at,
+    parent_session_id: sessionId,
+    project_dir: projectDir,
+    current_branch: currentBranch,
+    prompts: raw.prompts,
+    options: raw.options,
+  };
 }
 
 export function deleteMarker(): void {

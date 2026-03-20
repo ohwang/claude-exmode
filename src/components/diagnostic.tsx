@@ -67,14 +67,12 @@ function buildDiagnosticLines(
   lines.push("");
 
   // --- Marker / Session ---
-  lines.push("SESSION (from marker file)");
+  lines.push("SESSION (resolved)");
   lines.push(sep);
-  lines.push(`  Version:       ${marker.version}`);
   lines.push(`  Created:       ${marker.created_at}`);
   lines.push(`  Session ID:    ${marker.parent_session_id}`);
   lines.push(`  Project dir:   ${marker.project_dir}`);
   lines.push(`  Branch:        ${marker.current_branch}`);
-  lines.push(`  Uncommitted:   ${marker.has_uncommitted}`);
   if (marker.options) {
     lines.push(`  Options:`);
     for (const [k, v] of Object.entries(marker.options)) {
@@ -108,12 +106,7 @@ function buildDiagnosticLines(
   // --- Exmode-specific env vars ---
   lines.push("EXMODE ENV VARS");
   lines.push(sep);
-  const exmodeVars = [
-    "CLAUDE_EXMODE_SESSION_ID",
-    "CLAUDE_EXMODE_PROJECT_DIR",
-    "EDITOR",
-    "CLAUDE_EXMODE_ORIGINAL_EDITOR",
-  ];
+  const exmodeVars = ["EDITOR", "CLAUDE_EXMODE_ORIGINAL_EDITOR"];
   for (const name of exmodeVars) {
     lines.push(`  ${name}=${process.env[name] ?? "(not set)"}`);
   }

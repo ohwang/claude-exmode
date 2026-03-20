@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { runApp, runEditor } from "./app.js";
-import { deleteMarker, readMarker } from "./marker/protocol.js";
+import { deleteMarker, readMarker, resolveMarker } from "./marker/protocol.js";
 import { cleanupOrphanedWorktrees } from "./util/cleanup.js";
 import { discoverParentSession } from "./util/discover-session.js";
 import { log } from "./util/logger.js";
@@ -34,8 +35,6 @@ log.info("--- session start ---");
 log.info(`argv: ${process.argv.join(" ")}`);
 log.info(`cwd: ${process.cwd()}`);
 log.info(`EDITOR: ${process.env.EDITOR ?? "(not set)"}`);
-log.info(`CLAUDE_EXMODE_SESSION_ID: ${process.env.CLAUDE_EXMODE_SESSION_ID ?? "(not set)"}`);
-log.info(`CLAUDE_EXMODE_PROJECT_DIR: ${process.env.CLAUDE_EXMODE_PROJECT_DIR ?? "(not set)"}`);
 
 // Discover parent Claude Code session via PID walk
 const discoveredSession = discoverParentSession();
@@ -59,18 +58,43 @@ if (!tempFile) {
 }
 
 // Check for marker file
-const marker = readMarker();
+const rawMarker = readMarker();
 
-if (!marker) {
+if (!rawMarker) {
   // No marker — open embedded neovim to edit the prompt file
   log.info(`No marker file found — opening neovim editor for ${tempFile}`);
   await runEditor(tempFile);
   process.exit(0);
 } else {
-  log.info(`Marker found — session=${marker.parent_session_id}, branch=${marker.current_branch}`);
+  deleteMarker();
+
+  // Resolve session fields from discovered parent session
+  if (!discoveredSession) {
+    log.error("No parent session discovered via PID walk");
+    console.error(
+      "Error: Could not discover parent Claude Code session. Is this running inside Claude Code?",
+    );
+    process.exit(1);
+  }
+
+  const { sessionId, cwd: projectDir } = discoveredSession;
+  let currentBranch: string;
+  try {
+    currentBranch = execFileSync("git", ["branch", "--show-current"], {
+      cwd: projectDir,
+      encoding: "utf-8",
+      timeout: 3000,
+    }).trim();
+  } catch {
+    currentBranch = "(unknown)";
+  }
+
+  const marker = resolveMarker(rawMarker, sessionId, projectDir, currentBranch);
+  log.info(
+    `Resolved marker — session=${marker.parent_session_id}, branch=${marker.current_branch}`,
+  );
   log.info(`Prompt A: ${marker.prompts.a.slice(0, 100)}...`);
   log.info(`Prompt B: ${marker.prompts.b.slice(0, 100)}...`);
-  deleteMarker();
 
   try {
     const summary = await runApp(marker, discoveredSession);

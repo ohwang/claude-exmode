@@ -85,12 +85,10 @@ if (command === "review") {
   }
 
   const marker: MarkerFile = {
-    version: 1,
     created_at: new Date().toISOString(),
     parent_session_id: "test-session-00000000",
     project_dir: process.cwd(),
     current_branch: "main",
-    has_uncommitted: false,
     prompts: { a: promptA, b: promptB },
   };
 

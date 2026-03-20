@@ -88,15 +88,7 @@ function App({
           exmode
         </Text>
         <Text dimColor> {marker.current_branch} </Text>
-        {discoveredSession ? (
-          <>
-            <Text dimColor>({discoveredSession.sessionId.slice(0, 8)}</Text>
-            <Text color="green"> pid={discoveredSession.pid}</Text>
-            <Text dimColor>)</Text>
-          </>
-        ) : (
-          <Text dimColor>({marker.parent_session_id.slice(0, 8)})</Text>
-        )}
+        <Text dimColor>({marker.parent_session_id.slice(0, 8)})</Text>
       </Box>
 
       {/* Phase content — takes all remaining space.

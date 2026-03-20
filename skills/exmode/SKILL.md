@@ -16,44 +16,19 @@ Each approach should be a clear, actionable prompt that a Claude Code session co
 
 **Important**: Preserve the user's original wording as closely as possible. You may fix typos and do light reformatting (e.g. adding markdown structure), but do NOT expand, elaborate, or significantly rewrite their prompts. The user's intent and phrasing should come through verbatim — these prompts are passed directly to independent sessions and the user can edit them in the TUI if they want further changes.
 
-## Step 2: Gather Git State
+## Step 2: Write Marker File
 
-Run these commands to capture the current git state:
-
-```bash
-git branch --show-current
-```
+Read the current timestamp:
 
 ```bash
-git status --porcelain
-```
-
-## Step 3: Read Environment and Timestamp
-
-Read the session metadata and current timestamp:
-
-```bash
-echo "SESSION_ID: $CLAUDE_EXMODE_SESSION_ID"
-echo "PROJECT_DIR: $CLAUDE_EXMODE_PROJECT_DIR"
 date -u +"%Y-%m-%dT%H:%M:%S.000Z"
 ```
-
-Use the output of the `date` command as the `created_at` value in the marker file. Do NOT guess the time — you must use this exact output.
-
-If `CLAUDE_EXMODE_SESSION_ID` is empty, tell the user that the claude-exmode plugin may not be installed or the session hook hasn't run. They should check that the plugin is installed and restart the session.
-
-## Step 4: Write Marker File
 
 Use the **Write** tool to write `.claude-exmode-active.json` in the current working directory. The file must be valid JSON with this structure — replace all placeholders with actual values:
 
 ```json
 {
-  "version": 1,
-  "created_at": "<exact output of the date command from Step 3>",
-  "parent_session_id": "<CLAUDE_EXMODE_SESSION_ID>",
-  "project_dir": "<CLAUDE_EXMODE_PROJECT_DIR>",
-  "current_branch": "<output of git branch --show-current>",
-  "has_uncommitted": <true if git status --porcelain had output, false otherwise>,
+  "created_at": "<exact output of the date command above>",
   "prompts": {
     "a": "<approach A prompt>",
     "b": "<approach B prompt>"
@@ -61,7 +36,9 @@ Use the **Write** tool to write `.claude-exmode-active.json` in the current work
 }
 ```
 
-## Step 5: Instruct the User
+The TUI binary automatically discovers the parent Claude Code session, project directory, and git branch via process-tree walking — these do not need to be in the marker file.
+
+## Step 3: Instruct the User
 
 Tell the user:
 
