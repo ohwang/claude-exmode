@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Launch claude with this project as a plugin directory, skipping permissions.
+DIR="$(dirname "$0")"
+npm --prefix "$DIR" run build --silent || { echo "Build failed"; exit 1; }
+exec claude --plugin-dir "$DIR" --dangerously-skip-permissions "$@"
