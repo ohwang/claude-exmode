@@ -22,7 +22,7 @@
     "ink": "6.8.0",
     "marked": "^15.0.12",
     "marked-terminal": "^7.3.0",
-    "neovim-ink": "file:../neovim-ink",
+    "neovim-ink": "0.1.1",
     "react": "19.2.4"
   },
   "devDependencies": {
