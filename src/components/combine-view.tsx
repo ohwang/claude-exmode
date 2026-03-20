@@ -50,7 +50,7 @@ export function CombineView({ handle, onComplete }: CombineViewProps) {
   const status = !stats.done
     ? "Combining approaches..."
     : stats.error
-      ? "Errored — press Enter to continue"
+      ? `Error: ${stats.error} — press Enter to continue`
       : "Done — press Enter to continue";
 
   const titleText = `Combine A + B — ${status}${scrollInfo}`;

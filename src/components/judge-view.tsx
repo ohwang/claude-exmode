@@ -58,7 +58,7 @@ export function JudgeView({ handle, onComplete }: JudgeViewProps) {
     : pendingResult?.recommendation
       ? `Recommends Prompt ${pendingResult.recommendation} — press Enter to continue`
       : pendingResult?.error
-        ? "Errored — press Enter to continue"
+        ? `Error: ${pendingResult.error} — press Enter to continue`
         : "Analysis complete — press Enter to continue";
 
   const titleText = `AI Judge — ${status}${scrollInfo}`;

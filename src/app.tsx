@@ -31,28 +31,6 @@ import { registerCleanup } from "./util/signal-cleanup.js";
 
 const EXMODE_DIR = join(homedir(), ".claude-exmode");
 
-// --- Editor-only mode (no marker file) ---
-
-function _EditorApp({ filePath }: { filePath: string }) {
-  const { exit } = useApp();
-  const { width, height } = useTerminalSize();
-
-  return (
-    <Box flexDirection="column" width={width} height={height}>
-      <NeovimEditor
-        width={width}
-        height={height}
-        config={{
-          file: filePath,
-          showChrome: false,
-          nvimArgs: ["--clean"],
-          onExit: () => exit(),
-        }}
-      />
-    </Box>
-  );
-}
-
 // --- Zen editor for prompt editing (separate fullscreen instance) ---
 
 function ZenEditorApp({ filePath, title }: { filePath: string; title: string }) {
@@ -397,12 +375,28 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
 
       const pair = worktreesRef.current;
       if (pair) {
-        const [dA, dB] = await Promise.all([
-          collectDiff(marker.project_dir, pair.a.branch, pair.a.path),
-          collectDiff(marker.project_dir, pair.b.branch, pair.b.path),
-        ]);
-        setDiffA(dA);
-        setDiffB(dB);
+        try {
+          const [dA, dB] = await Promise.all([
+            collectDiff(marker.project_dir, pair.a.branch, pair.a.path),
+            collectDiff(marker.project_dir, pair.b.branch, pair.b.path),
+          ]);
+          setDiffA(dA);
+          setDiffB(dB);
+        } catch (err) {
+          log.error(`Failed to collect diffs: ${err}`);
+          // Set empty diffs so the user can still see stats and make a choice
+          const emptyDiff: DiffStats = {
+            filesChanged: 0,
+            insertions: 0,
+            deletions: 0,
+            diffStat: "",
+            changedFiles: [],
+            untrackedFiles: [],
+            dirtyFiles: [],
+          };
+          setDiffA(emptyDiff);
+          setDiffB(emptyDiff);
+        }
       }
 
       setPhase("comparing");

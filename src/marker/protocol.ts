@@ -60,6 +60,31 @@ export function readMarker(): MarkerFile | null {
     return null;
   }
 
+  // Validate required fields
+  if (
+    typeof marker.parent_session_id !== "string" ||
+    !marker.parent_session_id ||
+    typeof marker.project_dir !== "string" ||
+    !marker.project_dir
+  ) {
+    log.warn("readMarker: missing required fields (parent_session_id or project_dir), deleting");
+    deleteMarker();
+    return null;
+  }
+
+  // Validate prompts are non-empty strings
+  if (
+    !marker.prompts ||
+    typeof marker.prompts.a !== "string" ||
+    !marker.prompts.a.trim() ||
+    typeof marker.prompts.b !== "string" ||
+    !marker.prompts.b.trim()
+  ) {
+    log.warn("readMarker: prompts must be non-empty strings, deleting");
+    deleteMarker();
+    return null;
+  }
+
   const createdAt = new Date(marker.created_at).getTime();
   if (Number.isNaN(createdAt) || Date.now() - createdAt > STALE_THRESHOLD_MS) {
     log.warn(`readMarker: stale or bad timestamp (${marker.created_at}), deleting`);
