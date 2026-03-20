@@ -1,9 +1,16 @@
 import { Box, useInput } from "ink";
 import React, { useCallback, useState } from "react";
 import type { SessionHandle } from "../agent/fork-session.js";
+import { formatDuration } from "../util/format.js";
 import { type SessionStats, SessionStream } from "./session-stream.js";
 import { SplitPane } from "./split-pane.js";
-import { StatsBar } from "./stats-bar.js";
+
+function formatFooter(s: SessionStats): string {
+  const dur = formatDuration(s.durationMs);
+  const cost = s.cost > 0 ? ` | $${s.cost.toFixed(2)}` : "";
+  const status = s.error ? "ERROR" : "DONE";
+  return `${s.turns} turns | ${dur}${cost} · ${status}`;
+}
 
 interface ExecutionProps {
   handleA: SessionHandle;
@@ -45,6 +52,8 @@ export function Execution({ handleA, handleB, onComplete }: ExecutionProps) {
       <SplitPane
         leftTitle={scrollActive && doneA ? `${focus === "A" ? "▸ " : ""}Prompt A` : "Prompt A"}
         rightTitle={scrollActive && doneB ? `${focus === "B" ? "▸ " : ""}Prompt B` : "Prompt B"}
+        leftFooter={doneA && statsA ? formatFooter(statsA) : undefined}
+        rightFooter={doneB && statsB ? formatFooter(statsB) : undefined}
         leftBorderColor={scrollActive && focus !== "A" ? "gray" : "blue"}
         rightBorderColor={scrollActive && focus !== "B" ? "gray" : "green"}
         left={
@@ -64,7 +73,6 @@ export function Execution({ handleA, handleB, onComplete }: ExecutionProps) {
           />
         }
       />
-      <StatsBar a={statsA} b={statsB} />
     </Box>
   );
 }

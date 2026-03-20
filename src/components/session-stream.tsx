@@ -73,15 +73,6 @@ export function SessionStream({ handle, onStats, onDone, focused = false }: Sess
           {formatDuration(stats.durationMs)}
         </Text>
       )}
-      {stats.done && !stats.error && (
-        <Text>
-          <Text color="green">
-            ✓ {stats.turns} turns | ${stats.cost.toFixed(2)} | {formatDuration(stats.durationMs)}
-          </Text>
-          {scrollInfo ? <Text dimColor>{scrollInfo}</Text> : null}
-        </Text>
-      )}
-      {stats.done && stats.error && <Text color="red">✗ Error: {stats.error}</Text>}
     </Box>
   );
 }
