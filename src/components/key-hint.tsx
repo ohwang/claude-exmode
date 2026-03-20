@@ -5,6 +5,7 @@ export type Phase =
   | "review"
   | "executing"
   | "comparing"
+  | "judge-setup"
   | "judging"
   | "combining"
   | "adopting"
@@ -34,6 +35,14 @@ const hints: Record<Phase, Array<{ key: string; label: string }>> = {
     { key: "h/l", label: "Focus" },
     { key: "D", label: "Diagnostic" },
     { key: "Esc", label: "Abort" },
+  ],
+  "judge-setup": [
+    { key: "1/2/3", label: "Select template" },
+    { key: "e", label: "Edit criteria" },
+    { key: "j/k", label: "Scroll preview" },
+    { key: "Enter", label: "Launch judge" },
+    { key: "D", label: "Diagnostic" },
+    { key: "Esc", label: "Back" },
   ],
   combining: [
     { key: "j/k", label: "Scroll" },
