@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { runApp, runEditor } from "./app.js";
 import { deleteMarker, readMarker } from "./marker/protocol.js";
 import { cleanupOrphanedWorktrees } from "./util/cleanup.js";
+import { discoverParentSession } from "./util/discover-session.js";
 import { log } from "./util/logger.js";
 import { runAllCleanups } from "./util/signal-cleanup.js";
 
@@ -36,6 +37,16 @@ log.info(`EDITOR: ${process.env.EDITOR ?? "(not set)"}`);
 log.info(`CLAUDE_EXMODE_SESSION_ID: ${process.env.CLAUDE_EXMODE_SESSION_ID ?? "(not set)"}`);
 log.info(`CLAUDE_EXMODE_PROJECT_DIR: ${process.env.CLAUDE_EXMODE_PROJECT_DIR ?? "(not set)"}`);
 
+// Discover parent Claude Code session via PID walk
+const discoveredSession = discoverParentSession();
+if (discoveredSession) {
+  log.info(
+    `Discovered parent session: ${discoveredSession.sessionId} (pid=${discoveredSession.pid}, cwd=${discoveredSession.cwd})`,
+  );
+} else {
+  log.info("No parent Claude Code session discovered via PID walk");
+}
+
 // Best-effort cleanup of orphaned worktrees from previous crashed runs
 cleanupOrphanedWorktrees();
 
@@ -62,7 +73,7 @@ if (!marker) {
   deleteMarker();
 
   try {
-    const summary = await runApp(marker);
+    const summary = await runApp(marker, discoveredSession);
     log.info(`App exited — summary length: ${summary.length}`);
     writeFileSync(tempFile, summary, "utf-8");
     process.exit(0);

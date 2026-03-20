@@ -13,6 +13,7 @@ import { PromptReview } from "./components/prompt-review.js";
 import { ZenEditorApp } from "./components/zen-editor.js";
 import { type AppResult, useOrchestrator } from "./hooks/use-orchestrator.js";
 import type { MarkerFile } from "./marker/protocol.js";
+import type { ClaudeSession } from "./util/discover-session.js";
 import { log } from "./util/logger.js";
 
 const EXMODE_DIR = join(homedir(), ".claude-exmode");
@@ -22,10 +23,11 @@ const EXMODE_DIR = join(homedir(), ".claude-exmode");
 interface AppProps {
   marker: MarkerFile;
   initialPrompts: { a: string; b: string };
+  discoveredSession: ClaudeSession | null;
   onResult: (result: AppResult) => void;
 }
 
-function App({ marker, initialPrompts, onResult }: AppProps) {
+function App({ marker, initialPrompts, discoveredSession, onResult }: AppProps) {
   const {
     phase,
     prompts,
@@ -55,7 +57,15 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
           exmode
         </Text>
         <Text dimColor> {marker.current_branch} </Text>
-        <Text dimColor>({marker.parent_session_id.slice(0, 8)})</Text>
+        {discoveredSession ? (
+          <>
+            <Text dimColor>({discoveredSession.sessionId.slice(0, 8)}</Text>
+            <Text color="green"> pid={discoveredSession.pid}</Text>
+            <Text dimColor>)</Text>
+          </>
+        ) : (
+          <Text dimColor>({marker.parent_session_id.slice(0, 8)})</Text>
+        )}
       </Box>
 
       {/* Phase content — takes all remaining space.
@@ -63,7 +73,13 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
          components (especially Execution with its stream consumers)
          stay mounted when the diagnostic overlay is shown. */}
       <Box flexDirection="column" flexGrow={1}>
-        {showDiagnostic && <Diagnostic marker={marker} onClose={() => setShowDiagnostic(false)} />}
+        {showDiagnostic && (
+          <Diagnostic
+            marker={marker}
+            discoveredSession={discoveredSession}
+            onClose={() => setShowDiagnostic(false)}
+          />
+        )}
 
         <Box display={showDiagnostic ? "none" : "flex"} flexDirection="column" flexGrow={1}>
           {phase === "review" && <PromptReview prompts={prompts} />}
@@ -122,7 +138,10 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
 
 // --- Exports ---
 
-export async function runApp(marker: MarkerFile): Promise<string> {
+export async function runApp(
+  marker: MarkerFile,
+  discoveredSession?: ClaudeSession | null,
+): Promise<string> {
   let prompts = { ...marker.prompts };
 
   // eslint-disable-next-line no-constant-condition
@@ -130,7 +149,12 @@ export async function runApp(marker: MarkerFile): Promise<string> {
     let appResult: AppResult | null = null;
 
     const ink = withFullScreen(
-      <App marker={marker} initialPrompts={prompts} onResult={(r) => (appResult = r)} />,
+      <App
+        marker={marker}
+        initialPrompts={prompts}
+        discoveredSession={discoveredSession ?? null}
+        onResult={(r) => (appResult = r)}
+      />,
     );
     await ink.start();
     await ink.waitUntilExit();

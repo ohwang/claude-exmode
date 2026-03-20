@@ -4,10 +4,12 @@ import { Box, Text, useInput } from "ink";
 import { useEffect, useState } from "react";
 import { useTerminalSize } from "../hooks/use-terminal-size.js";
 import type { MarkerFile } from "../marker/protocol.js";
+import type { ClaudeSession } from "../util/discover-session.js";
 import { log } from "../util/logger.js";
 
 interface DiagnosticProps {
   marker: MarkerFile;
+  discoveredSession: ClaudeSession | null;
   onClose: () => void;
 }
 
@@ -19,7 +21,11 @@ function safeExec(cmd: string): string {
   }
 }
 
-function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
+function buildDiagnosticLines(
+  marker: MarkerFile,
+  discoveredSession: ClaudeSession | null,
+  width: number,
+): string[] {
   const lines: string[] = [];
   const sep = "─".repeat(Math.min(width - 4, 60));
 
@@ -34,6 +40,19 @@ function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
   lines.push(`  Uptime:        ${Math.floor(process.uptime())}s`);
   lines.push(`  Memory (RSS):  ${Math.round(process.memoryUsage().rss / 1024 / 1024)}MB`);
   lines.push(`  Log file:      ${log.path}`);
+  lines.push("");
+
+  // --- Discovered Parent Session (via PID walk) ---
+  lines.push("PARENT SESSION (discovered via PID walk)");
+  lines.push(sep);
+  if (discoveredSession) {
+    lines.push(`  Session ID:    ${discoveredSession.sessionId}`);
+    lines.push(`  Claude PID:    ${discoveredSession.pid}`);
+    lines.push(`  Working Dir:   ${discoveredSession.cwd}`);
+    lines.push(`  Started At:    ${new Date(discoveredSession.startedAt).toISOString()}`);
+  } else {
+    lines.push("  (not found — no Claude Code ancestor in process tree)");
+  }
   lines.push("");
 
   // --- Terminal ---
@@ -148,11 +167,11 @@ function buildDiagnosticLines(marker: MarkerFile, width: number): string[] {
   return lines;
 }
 
-export function Diagnostic({ marker, onClose }: DiagnosticProps) {
+export function Diagnostic({ marker, discoveredSession, onClose }: DiagnosticProps) {
   const { width, height: rows } = useTerminalSize();
   const viewportHeight = rows - 4; // title + border + bottom hint
 
-  const content = buildDiagnosticLines(marker, width);
+  const content = buildDiagnosticLines(marker, discoveredSession, width);
   const [scroll, setScroll] = useState(0);
   const maxScroll = Math.max(0, content.length - viewportHeight);
 
