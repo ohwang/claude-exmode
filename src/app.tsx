@@ -39,6 +39,7 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     judgeResult,
     combineHandle,
     adoptionStatus,
+    adoptionError,
     showDiagnostic,
     setShowDiagnostic,
     handleExecutionComplete,
@@ -92,6 +93,22 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
           {phase === "adopting" && (
             <Box>
               <Text>{adoptionStatus}</Text>
+            </Box>
+          )}
+
+          {phase === "adopt-error" && adoptionError && (
+            <Box flexDirection="column" paddingTop={1}>
+              <Text color="red" bold>
+                Adoption failed for {adoptionError.winner}
+              </Text>
+              <Box marginTop={1}>
+                <Text wrap="wrap">{adoptionError.message}</Text>
+              </Box>
+              <Box marginTop={1} flexDirection="column">
+                <Text dimColor>Worktrees are still intact:</Text>
+                <Text> A: {adoptionError.worktreePathA}</Text>
+                <Text> B: {adoptionError.worktreePathB}</Text>
+              </Box>
             </Box>
           )}
         </Box>

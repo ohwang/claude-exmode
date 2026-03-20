@@ -29,6 +29,13 @@ interface UseOrchestratorOptions {
   onResult: (result: AppResult) => void;
 }
 
+export interface AdoptionError {
+  message: string;
+  winner: "A" | "B";
+  worktreePathA: string;
+  worktreePathB: string;
+}
+
 export interface OrchestratorState {
   phase: Phase;
   prompts: { a: string; b: string };
@@ -42,6 +49,7 @@ export interface OrchestratorState {
   judgeResult: JudgeResult | null;
   combineHandle: CombineHandle | null;
   adoptionStatus: string;
+  adoptionError: AdoptionError | null;
   showDiagnostic: boolean;
   setShowDiagnostic: (show: boolean) => void;
   handleExecutionComplete: (statsA: SessionStats, statsB: SessionStats) => Promise<void>;
@@ -82,6 +90,7 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
 
   // Adoption state
   const [adoptionStatus, setAdoptionStatus] = useState<string>("");
+  const [adoptionError, setAdoptionError] = useState<AdoptionError | null>(null);
 
   // Diagnostic overlay
   const [showDiagnostic, setShowDiagnostic] = useState(false);
@@ -141,6 +150,28 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
     } else if (phase === "combining") {
       if (input === "c" && key.ctrl) {
         interruptCombine();
+      }
+    } else if (phase === "adopt-error") {
+      if (input === "r" && adoptionError) {
+        // Retry — clear error and re-attempt adoption
+        setAdoptionError(null);
+        adoptWinner(adoptionError.winner);
+      } else if (input === "k") {
+        // Keep worktrees intact, exit with paths so user can manually recover
+        const pair = worktreesRef.current;
+        const paths = pair ? `\nWorktree A: ${pair.a.path}\nWorktree B: ${pair.b.path}` : "";
+        deregisterCleanupRef.current?.();
+        deregisterCleanupRef.current = null;
+        worktreesRef.current = null;
+        setExited(true);
+        onResult({
+          type: "exit",
+          summary: `Adoption failed — worktrees preserved for manual recovery.${paths}`,
+        });
+        exit();
+      } else if (input === "q") {
+        // Cleanup and exit
+        finishWithError(adoptionError?.message ?? "Adoption failed");
       }
     }
   });
@@ -401,56 +432,68 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
     const winnerPath = winner === "A" ? pair.a.path : pair.b.path;
     const winnerDiff = winner === "A" ? diffA : diffB;
 
-    // Commit any uncommitted changes in the worktree so git merge picks them up.
-    // Without this, dirty files (edited but not committed by the session) are lost.
-    commitWorktreeChanges(winnerPath);
+    try {
+      // Commit any uncommitted changes in the worktree so git merge picks them up.
+      // Without this, dirty files (edited but not committed by the session) are lost.
+      commitWorktreeChanges(winnerPath);
 
-    // Stash current dirty state so main is clean for the merge.
-    // After merge + soft-reset, we pop the stash to restore dirty state
-    // alongside the winner's changes.
-    const preAdoptStash = stashDirtyState(marker.project_dir);
-    const headBefore = getHead(marker.project_dir);
-    const merge = mergeWinner(marker.project_dir, winnerBranch, winner);
+      // Stash current dirty state so main is clean for the merge.
+      // After merge + soft-reset, we pop the stash to restore dirty state
+      // alongside the winner's changes.
+      const preAdoptStash = stashDirtyState(marker.project_dir);
+      const headBefore = getHead(marker.project_dir);
+      const merge = mergeWinner(marker.project_dir, winnerBranch, winner);
 
-    if (merge.success) {
-      softResetTo(marker.project_dir, headBefore);
+      if (merge.success) {
+        softResetTo(marker.project_dir, headBefore);
+      }
+
+      // Restore dirty state alongside the winner's staged changes.
+      if (preAdoptStash.stashed) {
+        stashPop(marker.project_dir);
+      }
+
+      // Copy untracked files from winner worktree before cleanup destroys them
+      // (safety net — commitWorktreeChanges should have staged+committed these too)
+      if (winnerDiff.untrackedFiles.length > 0) {
+        setAdoptionStatus("Copying untracked files...");
+        copyUntrackedFiles(winnerPath, marker.project_dir, winnerDiff.untrackedFiles);
+      }
+
+      setAdoptionStatus(
+        merge.success ? "Applied as uncommitted changes" : "Merge failed — conflicts",
+      );
+
+      const summary = buildSummary({
+        winner,
+        statsA: finalStatsA,
+        statsB: finalStatsB,
+        diffA,
+        diffB,
+        merge,
+        promptA: prompts.a,
+        promptB: prompts.b,
+        judgeResult,
+      });
+
+      cleanupWorktrees(marker.project_dir, pair);
+      worktreesRef.current = null;
+
+      log.info(`Adoption complete — summary length: ${summary.length}`);
+      setExited(true);
+      onResult({ type: "exit", summary });
+      exit();
+    } catch (err) {
+      log.error(`adoptWinner failed: ${err}`);
+      const pair = worktreesRef.current;
+      setAdoptionError({
+        message: String(err),
+        winner,
+        worktreePathA: pair?.a.path ?? "(unknown)",
+        worktreePathB: pair?.b.path ?? "(unknown)",
+      });
+      setPhase("adopt-error");
     }
-
-    // Restore dirty state alongside the winner's staged changes.
-    if (preAdoptStash.stashed) {
-      stashPop(marker.project_dir);
-    }
-
-    // Copy untracked files from winner worktree before cleanup destroys them
-    // (safety net — commitWorktreeChanges should have staged+committed these too)
-    if (winnerDiff.untrackedFiles.length > 0) {
-      setAdoptionStatus("Copying untracked files...");
-      copyUntrackedFiles(winnerPath, marker.project_dir, winnerDiff.untrackedFiles);
-    }
-
-    setAdoptionStatus(
-      merge.success ? "Applied as uncommitted changes" : "Merge failed — conflicts",
-    );
-
-    const summary = buildSummary({
-      winner,
-      statsA: finalStatsA,
-      statsB: finalStatsB,
-      diffA,
-      diffB,
-      merge,
-      promptA: prompts.a,
-      promptB: prompts.b,
-      judgeResult,
-    });
-
-    cleanupWorktrees(marker.project_dir, pair);
-    worktreesRef.current = null;
-
-    log.info(`Adoption complete — summary length: ${summary.length}`);
-    setExited(true);
-    onResult({ type: "exit", summary });
-    exit();
   }
 
   function cleanup() {
@@ -487,6 +530,7 @@ export function useOrchestrator(opts: UseOrchestratorOptions): OrchestratorState
     judgeResult,
     combineHandle,
     adoptionStatus,
+    adoptionError,
     showDiagnostic,
     setShowDiagnostic,
     handleExecutionComplete,

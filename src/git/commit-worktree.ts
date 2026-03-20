@@ -20,9 +20,19 @@ export function commitWorktreeChanges(worktreePath: string): boolean {
   }
 
   log.info("commitWorktreeChanges: committing worktree changes");
-  execFileSync("git", ["commit", "-m", "claude-exmode: commit uncommitted worktree changes"], {
-    cwd: worktreePath,
-    stdio: "ignore",
-  });
+  try {
+    execFileSync(
+      "git",
+      ["commit", "--no-verify", "-m", "claude-exmode: commit uncommitted worktree changes"],
+      {
+        cwd: worktreePath,
+        encoding: "utf-8",
+      },
+    );
+  } catch (err: unknown) {
+    const stderr = (err as { stderr?: string }).stderr ?? String(err);
+    log.error(`commitWorktreeChanges: git commit failed — ${stderr}`);
+    throw err;
+  }
   return true;
 }

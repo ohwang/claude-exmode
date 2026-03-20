@@ -1,7 +1,14 @@
 import { Box, Text } from "ink";
 import React from "react";
 
-export type Phase = "review" | "executing" | "comparing" | "judging" | "combining" | "adopting";
+export type Phase =
+  | "review"
+  | "executing"
+  | "comparing"
+  | "judging"
+  | "combining"
+  | "adopting"
+  | "adopt-error";
 
 const hints: Record<Phase, Array<{ key: string; label: string }>> = {
   review: [
@@ -43,6 +50,11 @@ const hints: Record<Phase, Array<{ key: string; label: string }>> = {
     { key: "Ctrl+C", label: "Interrupt" },
   ],
   adopting: [],
+  "adopt-error": [
+    { key: "r", label: "Retry" },
+    { key: "k", label: "Keep worktrees & exit" },
+    { key: "q", label: "Cleanup & exit" },
+  ],
 };
 
 interface KeyHintProps {
