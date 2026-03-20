@@ -14,6 +14,8 @@ Ask the user to describe two approaches they want to compare. If they've already
 
 Each approach should be a clear, actionable prompt that a Claude Code session could execute independently.
 
+**Important**: Preserve the user's original wording as closely as possible. You may fix typos and do light reformatting (e.g. adding markdown structure), but do NOT expand, elaborate, or significantly rewrite their prompts. The user's intent and phrasing should come through verbatim — these prompts are passed directly to independent sessions and the user can edit them in the TUI if they want further changes.
+
 ## Step 2: Gather Git State
 
 Run these commands to capture the current git state:
