@@ -12,10 +12,8 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withFullScreen } from "fullscreen-ink";
-import { Box, Text, useApp } from "ink";
-import { NeovimEditor } from "neovim-ink";
 import { runApp, runEditor } from "./app.js";
-import { useTerminalSize } from "./hooks/use-terminal-size.js";
+import { ZenEditorApp } from "./components/zen-editor.js";
 import type { MarkerFile } from "./marker/protocol.js";
 import { log } from "./util/logger.js";
 
@@ -68,55 +66,7 @@ if (command === "zen-edit") {
   }
   log.info(`CLI: zen-edit mode — file=${file}`);
 
-  function ZenEditor({ filePath }: { filePath: string }) {
-    const { exit } = useApp();
-    const { width, height } = useTerminalSize();
-
-    const borderOverhead = 2;
-    const editorWidth = Math.floor(width * 0.75);
-    const editorHeight = Math.floor(height * 0.75);
-    const outerWidth = editorWidth + borderOverhead;
-    const outerHeight = editorHeight + borderOverhead;
-    const padTop = Math.max(0, Math.floor((height - outerHeight - 1) / 2));
-    const padLeft = Math.max(0, Math.floor((width - outerWidth) / 2));
-
-    return (
-      <Box width={width} height={height} flexDirection="column">
-        <Box height={padTop} />
-        <Box>
-          <Box width={padLeft} />
-          <Box flexDirection="column">
-            <Box height={1}>
-              <Text bold color="cyan">
-                Zen Mode Editor
-              </Text>
-              <Text dimColor> — :wq to save, :q! to cancel</Text>
-            </Box>
-            <Box
-              borderStyle="round"
-              borderColor="cyan"
-              flexDirection="column"
-              width={outerWidth}
-              height={outerHeight}
-            >
-              <NeovimEditor
-                width={editorWidth}
-                height={editorHeight}
-                config={{
-                  file: filePath,
-                  showChrome: false,
-                  nvimArgs: ["--clean"],
-                  onExit: () => exit(),
-                }}
-              />
-            </Box>
-          </Box>
-        </Box>
-      </Box>
-    );
-  }
-
-  const ink = withFullScreen(<ZenEditor filePath={file} />);
+  const ink = withFullScreen(<ZenEditorApp filePath={file} title="Zen Mode Editor" />);
   await ink.start();
   await ink.waitUntilExit();
   console.log(`File saved at: ${file}`);
