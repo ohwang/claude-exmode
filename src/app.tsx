@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { withFullScreen } from "fullscreen-ink";
 import { Box, Text, useApp, useInput } from "ink";
 import { NeovimEditor } from "neovim-ink";
@@ -594,9 +594,9 @@ export async function runApp(marker: MarkerFile): Promise<string> {
 
     const which = result.which;
     prompts = { ...result.prompts };
+    const { writeFileSync, mkdirSync } = await import("node:fs");
+    mkdirSync(EXMODE_DIR, { recursive: true });
     const tmpPath = join(EXMODE_DIR, `prompt-${which}.md`);
-
-    const { writeFileSync } = await import("node:fs");
     writeFileSync(tmpPath, prompts[which], "utf-8");
 
     log.info(`Opening zen editor for prompt ${which.toUpperCase()}`);
@@ -617,7 +617,17 @@ export async function runApp(marker: MarkerFile): Promise<string> {
 }
 
 export async function runEditor(filePath: string): Promise<void> {
-  const ink = withFullScreen(<ZenEditorApp filePath={filePath} title="Editing prompt" />);
+  const resolvedPath = resolve(filePath);
+  const sizeBefore = statSync(resolvedPath, { throwIfNoEntry: false })?.size ?? -1;
+  log.info(`runEditor: opening ${resolvedPath} (${sizeBefore} bytes)`);
+
+  const ink = withFullScreen(<ZenEditorApp filePath={resolvedPath} title="Editing prompt" />);
   await ink.start();
   await ink.waitUntilExit();
+
+  const sizeAfter = statSync(resolvedPath, { throwIfNoEntry: false })?.size ?? -1;
+  log.info(`runEditor: closed — file is now ${sizeAfter} bytes (was ${sizeBefore})`);
+  if (sizeBefore === sizeAfter) {
+    log.warn("runEditor: file size unchanged — user may not have saved");
+  }
 }
