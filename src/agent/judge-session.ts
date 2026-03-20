@@ -1,8 +1,9 @@
-import { type Query, query } from "@anthropic-ai/claude-agent-sdk";
 import type { SessionStats } from "../components/session-stream.js";
 import type { DiffStats } from "../git/diff.js";
 import { formatStats } from "../util/format.js";
-import { log } from "../util/logger.js";
+import { launchSession, type SessionHandle } from "./session.js";
+
+export type JudgeHandle = SessionHandle;
 
 export interface JudgeConfig {
   parentSessionId: string;
@@ -17,10 +18,6 @@ export interface JudgeConfig {
   worktreePathB: string;
   /** Custom evaluation criteria — replaces the default "Your Task" section. */
   criteria?: string;
-}
-
-export interface JudgeHandle {
-  query: Query;
 }
 
 function buildJudgePrompt(config: JudgeConfig): string {
@@ -94,26 +91,12 @@ Be direct and decisive. The user is waiting to pick a winner.`);
  */
 export function launchJudgeSession(config: JudgeConfig): JudgeHandle {
   const prompt = buildJudgePrompt(config);
-  log.info(
-    `launchJudgeSession: prompt length=${prompt.length}, worktreeA=${config.worktreePathA}, worktreeB=${config.worktreePathB}`,
-  );
 
-  const q = query({
+  return launchSession({
     prompt,
-    options: {
-      pathToClaudeCodeExecutable: "claude",
-      resume: config.parentSessionId,
-      forkSession: true,
-      cwd: config.projectDir,
-      additionalDirectories: [config.worktreePathA, config.worktreePathB],
-      permissionMode: "bypassPermissions",
-      includePartialMessages: true,
-      stderr: (data: string) => {
-        log.debug(`claude-stderr[judge]: ${data.trimEnd()}`);
-      },
-    },
+    label: "judge",
+    parentSessionId: config.parentSessionId,
+    projectDir: config.projectDir,
+    additionalDirectories: [config.worktreePathA, config.worktreePathB],
   });
-
-  log.info("launchJudgeSession: query created");
-  return { query: q };
 }

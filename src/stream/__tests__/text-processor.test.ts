@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DisplayLine } from "../../agent/fork-session.js";
+import type { DisplayLine } from "../display.js";
 import { StreamTextProcessor } from "../text-processor.js";
 
 /** Helper: collect all appendLines from a sequence of operations. */

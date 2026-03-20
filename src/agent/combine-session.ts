@@ -1,8 +1,9 @@
-import { type Query, query } from "@anthropic-ai/claude-agent-sdk";
 import type { SessionStats } from "../components/session-stream.js";
 import type { DiffStats } from "../git/diff.js";
 import { formatStats } from "../util/format.js";
-import { log } from "../util/logger.js";
+import { launchSession, type SessionHandle } from "./session.js";
+
+export type CombineHandle = SessionHandle;
 
 export interface CombineConfig {
   parentSessionId: string;
@@ -15,10 +16,6 @@ export interface CombineConfig {
   diffB: DiffStats;
   worktreePathA: string;
   worktreePathB: string;
-}
-
-export interface CombineHandle {
-  query: Query;
 }
 
 function buildCombinePrompt(config: CombineConfig): string {
@@ -95,26 +92,12 @@ Write all changes to ${config.projectDir}. Be thorough — the user expects a co
  */
 export function launchCombineSession(config: CombineConfig): CombineHandle {
   const prompt = buildCombinePrompt(config);
-  log.info(
-    `launchCombineSession: prompt length=${prompt.length}, worktreeA=${config.worktreePathA}, worktreeB=${config.worktreePathB}`,
-  );
 
-  const q = query({
+  return launchSession({
     prompt,
-    options: {
-      pathToClaudeCodeExecutable: "claude",
-      resume: config.parentSessionId,
-      forkSession: true,
-      cwd: config.projectDir,
-      additionalDirectories: [config.worktreePathA, config.worktreePathB],
-      permissionMode: "bypassPermissions",
-      includePartialMessages: true,
-      stderr: (data: string) => {
-        log.debug(`claude-stderr[combine]: ${data.trimEnd()}`);
-      },
-    },
+    label: "combine",
+    parentSessionId: config.parentSessionId,
+    projectDir: config.projectDir,
+    additionalDirectories: [config.worktreePathA, config.worktreePathB],
   });
-
-  log.info("launchCombineSession: query created");
-  return { query: q };
 }

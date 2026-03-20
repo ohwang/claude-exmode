@@ -1,5 +1,5 @@
-import type { DisplayLine } from "../agent/fork-session.js";
 import { renderMarkdown } from "../util/markdown.js";
+import type { DisplayLine } from "./display.js";
 
 /** Output from a text processor operation. */
 export interface TextProcessorOutput {

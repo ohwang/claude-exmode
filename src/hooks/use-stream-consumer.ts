@@ -1,7 +1,7 @@
 import type { Query } from "@anthropic-ai/claude-agent-sdk";
 import { useInput } from "ink";
 import { useEffect, useRef, useState } from "react";
-import { type DisplayLine, extractDisplay, isResult } from "../agent/fork-session.js";
+import { type DisplayLine, extractDisplay, isResult } from "../stream/display.js";
 import { StreamTextProcessor } from "../stream/text-processor.js";
 import { log } from "../util/logger.js";
 
