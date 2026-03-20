@@ -78,7 +78,7 @@ export function seedWorktreeFromStash(worktreePath: string): string {
     }).trim();
   }
 
-  execFileSync("git", ["commit", "-m", "claude-exmode: seed dirty state"], {
+  execFileSync("git", ["commit", "--no-verify", "-m", "claude-exmode: seed dirty state"], {
     cwd: worktreePath,
     stdio: "ignore",
   });
