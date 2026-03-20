@@ -27,16 +27,20 @@ function gitExec(args: string[], cwd: string, fallback: string = ""): Promise<st
 }
 
 /**
- * Collects diff stats between HEAD and a worktree branch.
+ * Collects diff stats between a base commit and a worktree branch.
  * Runs git commands in parallel for speed.
- * If worktreePath is provided, also lists untracked files in the worktree.
+ * @param baseSha - The base commit to diff against (defaults to HEAD).
+ *   When worktrees are seeded from a stash, pass the seed commit SHA
+ *   so the diff only shows session-added changes, not the seeded dirty state.
  */
 export async function collectDiff(
   projectDir: string,
   branch: string,
   worktreePath?: string,
+  baseSha?: string,
 ): Promise<DiffStats> {
-  log.info(`collectDiff: comparing HEAD...${branch}`);
+  const base = baseSha ?? "HEAD";
+  log.info(`collectDiff: comparing ${base}...${branch}`);
 
   const promises: [
     Promise<string>,
@@ -45,9 +49,9 @@ export async function collectDiff(
     Promise<string>,
     Promise<string>,
   ] = [
-    gitExec(["diff", "--stat", `HEAD...${branch}`], projectDir),
-    gitExec(["diff", "--name-only", `HEAD...${branch}`], projectDir),
-    gitExec(["diff", "--numstat", `HEAD...${branch}`], projectDir),
+    gitExec(["diff", "--stat", `${base}...${branch}`], projectDir),
+    gitExec(["diff", "--name-only", `${base}...${branch}`], projectDir),
+    gitExec(["diff", "--numstat", `${base}...${branch}`], projectDir),
     worktreePath
       ? gitExec(["-C", worktreePath, "ls-files", "--others", "--exclude-standard"], worktreePath)
       : Promise.resolve(""),

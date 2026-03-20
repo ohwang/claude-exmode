@@ -7,7 +7,7 @@ import { commitWorktreeChanges } from "../commit-worktree.js";
 import { copyUntrackedFiles } from "../copy-untracked.js";
 import { collectDiff } from "../diff.js";
 import { getHead, mergeWinner, softResetTo } from "../merge.js";
-import { createTempCommit, resetTempCommit } from "../temp-commit.js";
+import { seedWorktreeFromStash, stashDirtyState, stashPop } from "../stash.js";
 
 /** Creates a temp git repo with an initial commit. */
 function createTestRepo(): string {
@@ -214,23 +214,61 @@ describe("adoption pipeline", () => {
     }
   });
 
-  it("temp commit captures dirty state and reset restores it", () => {
+  it("stash captures dirty state and pop restores it", () => {
     // Make uncommitted changes
     writeFileSync(join(repoDir, "dirty.txt"), "uncommitted\n");
 
-    const created = createTempCommit(repoDir);
-    expect(created).toBe(true);
+    const result = stashDirtyState(repoDir);
+    expect(result.stashed).toBe(true);
 
-    // Verify working tree is clean after temp commit
+    // Verify working tree is clean after stash
     const status = execFileSync("git", ["status", "--porcelain"], {
       cwd: repoDir,
       encoding: "utf-8",
     }).trim();
     expect(status).toBe("");
 
-    // Reset and verify changes are back
-    resetTempCommit(repoDir);
+    // Pop and verify changes are back
+    stashPop(repoDir);
     expect(existsSync(join(repoDir, "dirty.txt"))).toBe(true);
+  });
+
+  it("stash is no-op on clean working tree", () => {
+    const result = stashDirtyState(repoDir);
+    expect(result.stashed).toBe(false);
+  });
+
+  it("seedWorktreeFromStash applies stash and commits in worktree", () => {
+    // Create dirty state and stash it
+    writeFileSync(join(repoDir, "wip.txt"), "work in progress\n");
+    const result = stashDirtyState(repoDir);
+    expect(result.stashed).toBe(true);
+
+    // Create worktree from clean HEAD
+    const branch = "exmode/test/seed";
+    const wtPath = createWorktree(repoDir, branch);
+
+    try {
+      const seedSha = seedWorktreeFromStash(wtPath);
+      expect(seedSha).toBeTruthy();
+
+      // Worktree should have the dirty file committed
+      expect(existsSync(join(wtPath, "wip.txt"))).toBe(true);
+      expect(readFileSync(join(wtPath, "wip.txt"), "utf-8")).toBe("work in progress\n");
+
+      // Working tree in worktree should be clean (everything committed)
+      const wtStatus = execFileSync("git", ["status", "--porcelain"], {
+        cwd: wtPath,
+        encoding: "utf-8",
+      }).trim();
+      expect(wtStatus).toBe("");
+
+      // Pop stash on main to restore
+      stashPop(repoDir);
+      expect(existsSync(join(repoDir, "wip.txt"))).toBe(true);
+    } finally {
+      cleanupWorktree(repoDir, wtPath, branch);
+    }
   });
 
   describe("full adoption pipeline", () => {
@@ -414,80 +452,153 @@ describe("adoption pipeline", () => {
       }
     });
 
-    it("end-to-end: soft-reset works with temp commit cycle", () => {
+    it("preserves external commits made on main while exmode is running", () => {
+      // The stash-based flow never modifies main's commit history,
+      // so external commits are naturally preserved.
+
+      // Step 1: dirty state → stash
+      writeFileSync(join(repoDir, "wip.txt"), "work in progress\n");
+      const stashResult = stashDirtyState(repoDir);
+      expect(stashResult.stashed).toBe(true);
+      const cleanHead = stashResult.headSha;
+
+      // Step 2: create worktree, seed with stash, pop stash on main
+      const branchA = "exmode/test/a";
+      const wtA = createWorktree(repoDir, branchA);
+
+      try {
+        seedWorktreeFromStash(wtA);
+        stashPop(repoDir); // main is back to original state
+
+        // Step 3: external commits on main (simulating another claude session)
+        // First stash dirty state to allow commits
+        execFileSync("git", ["stash", "push", "--include-untracked"], {
+          cwd: repoDir,
+          stdio: "ignore",
+        });
+        writeFileSync(join(repoDir, "external1.txt"), "external change 1\n");
+        execFileSync("git", ["add", "."], { cwd: repoDir, stdio: "ignore" });
+        execFileSync("git", ["commit", "-m", "external commit 1"], {
+          cwd: repoDir,
+          stdio: "ignore",
+        });
+        writeFileSync(join(repoDir, "external2.txt"), "external change 2\n");
+        execFileSync("git", ["add", "."], { cwd: repoDir, stdio: "ignore" });
+        execFileSync("git", ["commit", "-m", "external commit 2"], {
+          cwd: repoDir,
+          stdio: "ignore",
+        });
+        execFileSync("git", ["stash", "pop"], { cwd: repoDir, stdio: "ignore" });
+
+        // Step 4: worktree session makes changes
+        writeFileSync(join(wtA, "initial.txt"), "worktree change\n");
+        commitWorktreeChanges(wtA);
+
+        // Step 5: adoption flow (mirrors new adoptWinner in app.tsx)
+        const preAdoptStash = stashDirtyState(repoDir);
+        const headBefore = getHead(repoDir);
+        const merge = mergeWinner(repoDir, branchA, "A");
+        expect(merge.success).toBe(true);
+
+        if (merge.success) {
+          softResetTo(repoDir, headBefore);
+        }
+        if (preAdoptStash.stashed) {
+          stashPop(repoDir);
+        }
+
+        // Step 6: verify correctness
+        // All file changes must be present
+        expect(existsSync(join(repoDir, "wip.txt"))).toBe(true);
+        expect(existsSync(join(repoDir, "external1.txt"))).toBe(true);
+        expect(existsSync(join(repoDir, "external2.txt"))).toBe(true);
+        expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("worktree change\n");
+
+        // External commits are preserved as real commits
+        const logOutput = execFileSync("git", ["log", "--oneline"], {
+          cwd: repoDir,
+          encoding: "utf-8",
+        });
+        expect(logOutput).toContain("external commit 1");
+        expect(logOutput).toContain("external commit 2");
+
+        // No exmode temp commit in history
+        expect(logOutput).not.toContain("temp commit");
+      } finally {
+        cleanupWorktree(repoDir, wtA, branchA);
+      }
+    });
+
+    it("end-to-end: stash-based adoption preserves dirty state and session changes", () => {
       // User has uncommitted changes
       writeFileSync(join(repoDir, "wip.txt"), "work in progress\n");
-      const hadTemp = createTempCommit(repoDir);
-      expect(hadTemp).toBe(true);
 
-      const headBefore = getHead(repoDir); // This is the temp commit
+      // Stash dirty state, create worktree, seed, pop
+      const stashResult = stashDirtyState(repoDir);
+      expect(stashResult.stashed).toBe(true);
 
       const branchA = "exmode/test/a";
       const wtA = createWorktree(repoDir, branchA);
 
       try {
+        seedWorktreeFromStash(wtA);
+        stashPop(repoDir);
+
+        // Session makes changes in worktree
         writeFileSync(join(wtA, "initial.txt"), "session edit\n");
         commitWorktreeChanges(wtA);
 
+        // Adoption: stash, merge, soft-reset, pop
+        const preAdoptStash = stashDirtyState(repoDir);
+        const headBefore = getHead(repoDir);
         const merge = mergeWinner(repoDir, branchA, "A");
         expect(merge.success).toBe(true);
 
         softResetTo(repoDir, headBefore);
-        cleanupWorktree(repoDir, wtA, branchA);
-        resetTempCommit(repoDir);
+        if (preAdoptStash.stashed) {
+          stashPop(repoDir);
+        }
 
-        // Both user's WIP and session changes present, no exmode commits
+        // Both user's WIP and session changes present
         expect(existsSync(join(repoDir, "wip.txt"))).toBe(true);
         expect(readFileSync(join(repoDir, "initial.txt"), "utf-8")).toBe("session edit\n");
 
-        const log = execFileSync("git", ["log", "--oneline", "-3"], {
+        // No exmode commits in history
+        const logOutput = execFileSync("git", ["log", "--oneline", "-3"], {
           cwd: repoDir,
           encoding: "utf-8",
         });
-        expect(log).not.toContain("claude-exmode");
+        expect(logOutput).not.toContain("claude-exmode");
       } finally {
-        try {
-          cleanupWorktree(repoDir, wtA, branchA);
-        } catch {}
+        cleanupWorktree(repoDir, wtA, branchA);
       }
     });
 
-    it("end-to-end: dirty working tree is preserved through temp commit cycle", () => {
-      // User has uncommitted changes
-      writeFileSync(join(repoDir, "wip.txt"), "work in progress\n");
-
-      // Temp commit to capture dirty state
-      const hadTemp = createTempCommit(repoDir);
-      expect(hadTemp).toBe(true);
+    it("end-to-end: clean working tree skips stash entirely", () => {
+      // No dirty state — stash should be skipped
+      const stashResult = stashDirtyState(repoDir);
+      expect(stashResult.stashed).toBe(false);
 
       const branchA = "exmode/test/a";
       const wtA = createWorktree(repoDir, branchA);
 
       try {
-        // Session A makes changes
+        // Session makes changes
         writeFileSync(join(wtA, "feature.ts"), "new feature\n");
         execFileSync("git", ["add", "."], { cwd: wtA, stdio: "ignore" });
         execFileSync("git", ["commit", "-m", "feature"], { cwd: wtA, stdio: "ignore" });
 
-        // Merge winner
+        // Adoption — no stash needed
+        const headBefore = getHead(repoDir);
         const merge = mergeWinner(repoDir, branchA, "A");
         expect(merge.success).toBe(true);
 
-        // Cleanup worktree
-        cleanupWorktree(repoDir, wtA, branchA);
+        softResetTo(repoDir, headBefore);
 
-        // Reset temp commit
-        resetTempCommit(repoDir);
-
-        // Verify: user's WIP file is still there
-        expect(existsSync(join(repoDir, "wip.txt"))).toBe(true);
-        expect(readFileSync(join(repoDir, "wip.txt"), "utf-8")).toBe("work in progress\n");
-        // Verify: winner's changes are also there
         expect(existsSync(join(repoDir, "feature.ts"))).toBe(true);
+        expect(readFileSync(join(repoDir, "feature.ts"), "utf-8")).toBe("new feature\n");
       } finally {
-        try {
-          cleanupWorktree(repoDir, wtA, branchA);
-        } catch {}
+        cleanupWorktree(repoDir, wtA, branchA);
       }
     });
   });

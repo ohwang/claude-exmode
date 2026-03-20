@@ -21,7 +21,7 @@ import { commitWorktreeChanges } from "./git/commit-worktree.js";
 import { copyUntrackedFiles } from "./git/copy-untracked.js";
 import { collectDiff, type DiffStats } from "./git/diff.js";
 import { getHead, mergeWinner, softResetTo } from "./git/merge.js";
-import { createTempCommit, resetTempCommit } from "./git/temp-commit.js";
+import { seedWorktreeFromStash, stashDirtyState, stashPop } from "./git/stash.js";
 import { cleanupWorktrees, createWorktrees, type WorktreePair } from "./git/worktree.js";
 import { useTerminalSize } from "./hooks/use-terminal-size.js";
 import type { MarkerFile } from "./marker/protocol.js";
@@ -105,7 +105,10 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
   const [handleA, setHandleA] = useState<SessionHandle | null>(null);
   const [handleB, setHandleB] = useState<SessionHandle | null>(null);
   const worktreesRef = useRef<WorktreePair | null>(null);
-  const hadTempCommitRef = useRef(false);
+  const hadStashRef = useRef(false);
+  const stashPoppedRef = useRef(false);
+  const cleanHeadShaRef = useRef("");
+  const seedShaRef = useRef<string | undefined>(undefined);
   const deregisterCleanupRef = useRef<(() => void) | null>(null);
 
   // Comparison state
@@ -186,19 +189,39 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
 
   function startExecution() {
     try {
-      hadTempCommitRef.current = createTempCommit(marker.project_dir);
+      // Stash dirty state (if any) so worktrees are created from a clean HEAD.
+      // Unlike the old temp-commit approach, this never modifies main's commit history.
+      const stashResult = stashDirtyState(marker.project_dir);
+      hadStashRef.current = stashResult.stashed;
+      stashPoppedRef.current = false;
+      cleanHeadShaRef.current = stashResult.headSha;
 
       const pair = createWorktrees(marker.project_dir, marker.parent_session_id);
       worktreesRef.current = pair;
+
+      // Seed each worktree with the stashed dirty state so sessions start
+      // with the user's WIP files. Record the seed SHA for diff baselines.
+      if (stashResult.stashed) {
+        seedWorktreeFromStash(pair.a.path);
+        seedShaRef.current = seedWorktreeFromStash(pair.b.path);
+      }
+
+      // Restore dirty state on main immediately — main is back to its original state.
+      // From here on, no stash cleanup is needed on abort/signal.
+      if (stashResult.stashed) {
+        stashPop(marker.project_dir);
+        stashPoppedRef.current = true;
+      }
 
       deregisterCleanupRef.current = registerCleanup(() => {
         if (worktreesRef.current) {
           cleanupWorktrees(marker.project_dir, worktreesRef.current);
           worktreesRef.current = null;
         }
-        if (hadTempCommitRef.current) {
-          resetTempCommit(marker.project_dir);
-          hadTempCommitRef.current = false;
+        // If stash wasn't popped yet (crash during worktree seeding), restore it
+        if (hadStashRef.current && !stashPoppedRef.current) {
+          stashPop(marker.project_dir);
+          stashPoppedRef.current = true;
         }
       });
 
@@ -226,8 +249,9 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
       if (worktreesRef.current) {
         cleanupWorktrees(marker.project_dir, worktreesRef.current);
       }
-      if (hadTempCommitRef.current) {
-        resetTempCommit(marker.project_dir);
+      if (hadStashRef.current && !stashPoppedRef.current) {
+        stashPop(marker.project_dir);
+        stashPoppedRef.current = true;
       }
       setExited(true);
       onResult({ type: "exit", summary: `Error starting execution: ${err}` });
@@ -356,10 +380,7 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     cleanupWorktrees(marker.project_dir, worktreesRef.current!);
     worktreesRef.current = null;
 
-    if (hadTempCommitRef.current) {
-      resetTempCommit(marker.project_dir);
-      hadTempCommitRef.current = false;
-    }
+    // No stash cleanup needed — stash was already popped in startExecution.
 
     log.info(`Combine adoption complete — summary length: ${summary.length}`);
     setExited(true);
@@ -377,8 +398,8 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
       if (pair) {
         try {
           const [dA, dB] = await Promise.all([
-            collectDiff(marker.project_dir, pair.a.branch, pair.a.path),
-            collectDiff(marker.project_dir, pair.b.branch, pair.b.path),
+            collectDiff(marker.project_dir, pair.a.branch, pair.a.path, seedShaRef.current),
+            collectDiff(marker.project_dir, pair.b.branch, pair.b.path, seedShaRef.current),
           ]);
           setDiffA(dA);
           setDiffB(dB);
@@ -424,13 +445,20 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     // Without this, dirty files (edited but not committed by the session) are lost.
     commitWorktreeChanges(winnerPath);
 
-    // Save HEAD before merge so we can soft-reset afterward — changes land as
-    // staged (uncommitted) in the user's working tree, no exmode commits in history.
+    // Stash current dirty state so main is clean for the merge.
+    // After merge + soft-reset, we pop the stash to restore dirty state
+    // alongside the winner's changes.
+    const preAdoptStash = stashDirtyState(marker.project_dir);
     const headBefore = getHead(marker.project_dir);
     const merge = mergeWinner(marker.project_dir, winnerBranch, winner);
 
     if (merge.success) {
       softResetTo(marker.project_dir, headBefore);
+    }
+
+    // Restore dirty state alongside the winner's staged changes.
+    if (preAdoptStash.stashed) {
+      stashPop(marker.project_dir);
     }
 
     // Copy untracked files from winner worktree before cleanup destroys them
@@ -441,7 +469,7 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     }
 
     setAdoptionStatus(
-      merge.success ? `Applied as uncommitted changes` : "Merge failed — conflicts",
+      merge.success ? "Applied as uncommitted changes" : "Merge failed — conflicts",
     );
 
     const summary = buildSummary({
@@ -459,11 +487,6 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
     cleanupWorktrees(marker.project_dir, pair);
     worktreesRef.current = null;
 
-    if (hadTempCommitRef.current) {
-      resetTempCommit(marker.project_dir);
-      hadTempCommitRef.current = false;
-    }
-
     log.info(`Adoption complete — summary length: ${summary.length}`);
     setExited(true);
     onResult({ type: "exit", summary });
@@ -478,9 +501,9 @@ function App({ marker, initialPrompts, onResult }: AppProps) {
       cleanupWorktrees(marker.project_dir, worktreesRef.current);
       worktreesRef.current = null;
     }
-    if (hadTempCommitRef.current) {
-      resetTempCommit(marker.project_dir);
-      hadTempCommitRef.current = false;
+    if (hadStashRef.current && !stashPoppedRef.current) {
+      stashPop(marker.project_dir);
+      stashPoppedRef.current = true;
     }
   }
 
