@@ -27,9 +27,9 @@ function getToolName(item: DisplayLine): string | null {
 
 function formatToolCounter(counts: Map<string, number>): string {
   const parts = [...counts.entries()].map(([name, count]) =>
-    count > 1 ? `${name} x${count}` : name,
+    count > 1 ? `${name.toLowerCase()} ${count}` : name.toLowerCase(),
   );
-  return `[${parts.join(", ")}]`;
+  return parts.join(", ");
 }
 
 /**
@@ -113,6 +113,11 @@ export class StreamTextProcessor {
     const toolName = getToolName(item);
     if (toolName) {
       this._lastTool = toolName;
+      // Summary items are suppressed (not shown) but don't increment counts —
+      // the [ToolName] from the assistant message already counted them.
+      if (item.style === "summary") {
+        return { appendLines: lines, partial: "" };
+      }
       const toolResult = this.trackTool(toolName);
       return {
         appendLines: [...lines, ...toolResult.appendLines],

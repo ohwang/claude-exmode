@@ -205,7 +205,7 @@ describe("StreamTextProcessor", () => {
       const proc = new StreamTextProcessor();
       const out = proc.processItem({ text: "[Read]", style: "tool" });
       expect(out.appendLines).toHaveLength(1);
-      expect(out.appendLines[0].text).toBe("[Read]");
+      expect(out.appendLines[0].text).toBe("read");
       expect(out.appendLines[0].style).toBe("tool");
       expect(out.updateLastLine).toBeUndefined();
     });
@@ -216,7 +216,7 @@ describe("StreamTextProcessor", () => {
       const out2 = proc.processItem({ text: "[Read]", style: "tool" });
       expect(out2.appendLines).toHaveLength(0);
       expect(out2.updateLastLine).toBeDefined();
-      expect(out2.updateLastLine!.text).toBe("[Read x2]");
+      expect(out2.updateLastLine!.text).toBe("read 2");
     });
 
     it("tracks multiple tool types in a streak", () => {
@@ -224,7 +224,7 @@ describe("StreamTextProcessor", () => {
       proc.processItem({ text: "[Read]", style: "tool" });
       proc.processItem({ text: "[Read]", style: "tool" });
       const out3 = proc.processItem({ text: "[Write]", style: "tool" });
-      expect(out3.updateLastLine!.text).toBe("[Read x2, Write]");
+      expect(out3.updateLastLine!.text).toBe("read 2, write");
     });
 
     it("resets streak on non-tool items", () => {
@@ -236,7 +236,7 @@ describe("StreamTextProcessor", () => {
       // Start new streak
       const out = proc.processItem({ text: "[Write]", style: "tool" });
       expect(out.appendLines).toHaveLength(1);
-      expect(out.appendLines[0].text).toBe("[Write]");
+      expect(out.appendLines[0].text).toBe("write");
       expect(out.updateLastLine).toBeUndefined();
     });
 
@@ -249,10 +249,16 @@ describe("StreamTextProcessor", () => {
       expect(proc.lastTool).toBe("Write");
     });
 
-    it("recognizes summary-style tool names", () => {
+    it("recognizes summary-style tool names without double-counting", () => {
       const proc = new StreamTextProcessor();
-      const _out = proc.processItem({ text: "Read /path/to/file", style: "summary" });
+      // Tool use from assistant message
+      proc.processItem({ text: "[Read]", style: "tool" });
+      // Summary from tool_use_summary — should not increment count
+      const out = proc.processItem({ text: "Read /path/to/file", style: "summary" });
       expect(proc.lastTool).toBe("Read");
+      // Counter should still show "read" (count 1), not "read 2"
+      expect(out.appendLines).toHaveLength(0);
+      expect(out.updateLastLine).toBeUndefined();
     });
 
     it("skips system status messages", () => {
@@ -298,7 +304,7 @@ describe("StreamTextProcessor", () => {
       // Next tool should start a new streak
       const out = proc.processItem({ text: "[Read]", style: "tool" });
       expect(out.appendLines).toHaveLength(1);
-      expect(out.appendLines[0].text).toBe("[Read]");
+      expect(out.appendLines[0].text).toBe("read");
     });
 
     it("is idempotent when called multiple times", () => {
