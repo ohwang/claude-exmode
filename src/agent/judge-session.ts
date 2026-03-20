@@ -15,6 +15,8 @@ export interface JudgeConfig {
   diffB: DiffStats;
   worktreePathA: string;
   worktreePathB: string;
+  /** Custom evaluation criteria — replaces the default "Your Task" section. */
+  criteria?: string;
 }
 
 export interface JudgeHandle {
@@ -70,7 +72,10 @@ ${config.statsA.output ? config.statsA.output.slice(0, 4000) : "(no output captu
 **Approach B session output:**
 ${config.statsB.output ? config.statsB.output.slice(0, 4000) : "(no output captured)"}`);
 
-  sections.push(`## Your Task
+  if (config.criteria) {
+    sections.push(config.criteria);
+  } else {
+    sections.push(`## Your Task
 
 1. Read the changed files in both worktrees to understand what each approach actually did
 2. Evaluate code quality, correctness, completeness, and maintainability
@@ -79,6 +84,7 @@ ${config.statsB.output ? config.statsB.output.slice(0, 4000) : "(no output captu
 5. Explain your reasoning concisely
 
 Be direct and decisive. The user is waiting to pick a winner.`);
+  }
 
   return sections.join("\n\n");
 }
